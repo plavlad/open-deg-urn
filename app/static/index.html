@@ -3,333 +3,206 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Открытая проверка электронной урны — криптографический мониторинг ДЭГ</title>
+  <title>Открытая электронная урна ДЭГ</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
   <div class="container">
     <header>
       <div class="brand">
-        <h1>Открытая проверка электронной урны ДЭГ</h1>
-        <p id="election-subtitle">Криптографический мониторинг и сквозная проверка (E2E-V) без раскрытия голосов</p>
+        <h1>Открытая электронная урна ДЭГ</h1>
+        <p id="election-title">Криптографический мониторинг выборов без раскрытия голосов</p>
       </div>
       <div class="header-actions">
-        <span id="status-badge" class="badge ok">ГОЛОСОВАНИЕ ОТКРЫТО</span>
-        <button id="btn-export-ledger" class="secondary sm">Скачать снимок JSON</button>
-        <button id="btn-reset-demo" class="secondary sm">Пересоздать демо</button>
+        <span id="status-badge" class="badge ok">Голосование открыто</span>
+        <span id="session-label" class="muted" style="display:none;"></span>
+        <button id="btn-open-admin" class="secondary sm">Режим админа</button>
+        <button id="btn-logout" class="secondary sm" style="display:none;">Выйти</button>
       </div>
     </header>
 
-    <div id="tamper-banner" class="alert-banner">
-      <div>
-        <strong>ВНИМАНИЕ: Активна симуляция подмены/атаки!</strong>
-        <span id="tamper-banner-text"></span>
-      </div>
-      <button id="btn-restore-banner" class="ok-btn sm">Восстановить урну</button>
-    </div>
-
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">Бюллетеней в урне</div>
-        <div class="kpi-value" id="kpi-count">—</div>
-        <div class="kpi-sub" id="kpi-voters-voted">Проголосовало в ЛК: —</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Текущий Merkle Root</div>
-        <div class="kpi-value mono" id="kpi-root" style="font-size:0.9rem;">—</div>
-        <div class="kpi-sub" id="kpi-root-status">Проверка подписи...</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Ключ выборов (secp256k1)</div>
-        <div class="kpi-value mono" id="kpi-pk" style="font-size:0.9rem;">—</div>
-        <div class="kpi-sub" id="kpi-threshold">Порог расшифровки: —</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Снимок наблюдателя (локально)</div>
-        <div class="kpi-value" id="kpi-observer">Не закреплён</div>
-        <div class="kpi-sub" id="kpi-observer-sub">Закрепите снимок в разделе «Открытый банк»</div>
-      </div>
-    </div>
-
-    <nav class="tabs">
-      <button class="tab-btn active" data-tab="vote">1. Голосование (ЛК + Шифрование)</button>
-      <button class="tab-btn" data-tab="bank">2. Открытый банк и дерево Меркла</button>
-      <button class="tab-btn" data-tab="verify">3. Независимый проверяющий модуль</button>
-      <button class="tab-btn" data-tab="tally">4. Пороговый подсчёт итогов</button>
-      <button class="tab-btn" data-tab="attacks">5. Стенд атак и правовая защита</button>
-      <button class="tab-btn" data-tab="admin">6. Режим админа (Влияние хэшей)</button>
-    </nav>
-
-    <!-- TAB 1: VOTING -->
-    <section id="tab-vote" class="tab-panel active">
-      <div class="grid-2">
-        <div class="card">
-          <h2>Контур 1: Личный кабинет (мок ЕСИА / Госуслуг)</h2>
-          <p class="muted">
-            БД авторизации проверяет право голоса и исключает повторное голосование, выдавая
-            <strong>слепую подпись RSA</strong>. Сервер ЛК не видит ни токен допуска, ни бюллетень.
-          </p>
-          <div class="muted" style="margin-top:8px;">Быстрый выбор демо-избирателя:</div>
-          <div id="voter-chips" class="voter-chips"></div>
-
-          <label for="auth-login">Логин избирателя</label>
-          <input id="auth-login" type="text" placeholder="например, kuznetsova" />
-
-          <label for="auth-passcode">Код подтверждения</label>
-          <input id="auth-passcode" type="password" placeholder="например, 4444" />
-
-          <details style="margin-top:14px;">
-            <summary class="muted" style="cursor:pointer;">+ Зарегистрировать нового избирателя в БД ЛК</summary>
-            <label for="reg-login">Логин</label>
-            <input id="reg-login" type="text" placeholder="novikov" />
-            <label for="reg-name">ФИО</label>
-            <input id="reg-name" type="text" placeholder="Новиков Пётр Ильич" />
-            <label for="reg-pass">Код доступа</label>
-            <input id="reg-pass" type="text" placeholder="1234" />
-            <div class="btn-row">
-              <button id="btn-register-voter" class="secondary sm">Добавить в БД ЛК</button>
-            </div>
-          </details>
+    <!-- ALWAYS VISIBLE: GLOBAL URN HASH -->
+    <section class="urn-banner">
+      <div class="urn-banner-top">
+        <div style="flex:1 1 520px;">
+          <div class="urn-label">Общий хэш всех выборов (общая электронная урна)</div>
+          <div id="global-urn-hash" class="urn-hash-value mono">—</div>
         </div>
+        <div class="urn-meta">
+          <span class="badge info">Голосов в урне: <strong id="global-urn-count" style="margin-left:4px;">0</strong></span>
+          <button id="btn-toggle-check" class="secondary sm">Проверить свой хэш-код</button>
+        </div>
+      </div>
 
-        <div class="card">
-          <h2>Выбор кандидата и клиентское шифрование</h2>
-          <p class="muted">
-            Открытый выбор никогда не покидает браузер. Клиент шифрует голос по
-            <strong>Exponential ElGamal</strong> со случайным 256-битным фактором <code>r</code> и строит ZKP.
-          </p>
-          <div id="candidate-list" class="candidate-list"></div>
+      <!-- Compact hash checker drawer -->
+      <div id="hash-check-drawer" style="display:none; margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
+        <label for="check-hash-input">Введите ваш хэш-код бюллетеня (проверка с любого устройства, не раскрывает кандидата)</label>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <input id="check-hash-input" type="text" class="mono" placeholder="вставьте 64-символьный хэш-код..." style="flex:1 1 320px;" />
+          <button id="btn-run-hash-check" class="ok-btn sm">Проверить</button>
+        </div>
+        <details style="margin-top:8px;">
+          <summary class="muted" style="cursor:pointer;">Дополнительно: проверить за кого именно (по личному секретному коду)</summary>
+          <input id="check-secret-input" type="text" class="mono" placeholder='личный секрет проверки ["...", ...]' style="margin-top:6px;" />
+        </details>
+        <div id="hash-check-result"></div>
+      </div>
+    </section>
 
-          <div class="btn-row">
-            <button id="btn-benaloh" class="secondary">Пробный аудит (Benaloh Challenge)</button>
-            <button id="btn-cast-vote" class="ok-btn">Зашифровать и отправить в урну</button>
-          </div>
+    <!-- VIEW 1: LOGIN / REGISTER -->
+    <section id="view-auth" class="card auth-card">
+      <div class="mode-switch">
+        <button id="tab-login-mode" class="mode-btn active" type="button">Войти</button>
+        <button id="tab-register-mode" class="mode-btn" type="button">Создать пользователя</button>
+      </div>
 
-          <div id="benaloh-result" class="callout" style="display:none;"></div>
+      <!-- Login form -->
+      <div id="pane-login">
+        <label for="login-username">Логин</label>
+        <input id="login-username" type="text" placeholder="например, kuznetsova" />
 
-          <div id="vote-receipt" class="receipt-box" style="display:none;">
-            <h3 style="margin-top:0; color:#86efac;">Голос принят в электронную урну</h3>
-            <p class="muted" style="margin:4px 0 8px;">
-              Публичный проверочный код — это <code>SHA-256</code> зашифрованного бюллетеня. Он не раскрывает кандидата и не перебирается по словарю.
-            </p>
-            <label>Публичный проверочный код (указатель в урне):</label>
-            <input id="receipt-hash" type="text" class="mono" readonly />
-            <div class="btn-row">
-              <button id="btn-goto-verify" class="sm">Проверить в Независимом модуле →</button>
+        <label for="login-password">Пароль</label>
+        <input id="login-password" type="password" placeholder="введите пароль" />
+
+        <div class="btn-row">
+          <button id="btn-voter-login" class="ok-btn" style="width:100%;">Войти и проголосовать</button>
+        </div>
+        <div id="login-error" class="error-text"></div>
+
+        <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
+          <div class="muted">Быстрый вход (демо-пользователи):</div>
+          <div id="demo-voter-chips" class="chips"></div>
+        </div>
+      </div>
+
+      <!-- Register form -->
+      <div id="pane-register" style="display:none;">
+        <label for="reg-username">Придумайте логин</label>
+        <input id="reg-username" type="text" placeholder="например, kirill" />
+
+        <label for="reg-fullname">ФИО</label>
+        <input id="reg-fullname" type="text" placeholder="например, Соколов Кирилл" />
+
+        <label for="reg-password">Придумайте пароль</label>
+        <input id="reg-password" type="password" placeholder="например, 1234" />
+
+        <div class="btn-row">
+          <button id="btn-voter-register" class="ok-btn" style="width:100%;">Создать пользователя и войти</button>
+        </div>
+        <div id="register-error" class="error-text"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: VOTER BALLOT -->
+    <section id="view-vote" class="card" style="display:none;">
+      <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; align-items:center;">
+        <h2 style="margin:0;">Бюллетень для голосования</h2>
+        <span id="voter-greeting" class="muted"></span>
+      </div>
+
+      <div id="vote-form-area">
+        <p class="muted" style="margin-top:6px;">
+          Выберите кандидата. Ваш выбор шифруется прямо в браузере, а в общую урну попадает только его криптографический хэш.
+        </p>
+        <div id="candidate-list" class="candidate-list"></div>
+        <div class="btn-row">
+          <button id="btn-cast-vote" class="ok-btn">Проголосовать</button>
+          <button id="btn-benaloh-check" class="secondary sm">Проверить шифрование (Benaloh)</button>
+        </div>
+        <div id="benaloh-msg" class="callout" style="display:none;"></div>
+        <div id="vote-error" class="error-text"></div>
+      </div>
+
+      <div id="already-voted-area" style="display:none;">
+        <div class="receipt-box">
+          <h3 style="margin-top:0; color:#86efac;">Ваш голос учтён в общей урне!</h3>
+          <div id="receipt-details" style="display:none;">
+            <label>Ваш проверочный хэш-код (можно проверять с любого устройства, кандидата он не раскрывает):</label>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <input id="my-ballot-hash" type="text" class="mono" readonly style="flex:1 1 320px;" />
+              <button id="btn-copy-hash" class="secondary sm">Скопировать</button>
+              <button id="btn-check-my-hash" class="sm">Проверить в урне</button>
             </div>
             <details style="margin-top:10px;">
-              <summary class="muted" style="cursor:pointer;">Приватный секрет проверки (r_secret) — для личной проверки выбора с другого устройства</summary>
-              <div class="callout warn" style="margin-top:8px;">
-                <strong>Правовой аспект (receipt-freeness):</strong> если сохранить этот секрет <code>r</code>, вы сможете проверить конкретного кандидата с любого устройства, но при передаче третьим лицам он служит квитанцией. В системах уровня Helios после Benaloh-аудита <code>r</code> стирается.
-              </div>
-              <textarea id="receipt-secret" class="mono" rows="3" readonly></textarea>
+              <summary class="muted" style="cursor:pointer;">Показать личный секретный код (для проверки конкретного кандидата с другого устройства)</summary>
+              <textarea id="my-ballot-secret" class="mono" rows="2" readonly style="margin-top:6px;"></textarea>
             </details>
           </div>
-
-          <label style="margin-top:14px;">Журнал криптографических операций клиента:</label>
-          <div id="vote-log" class="log-box">Готов к шифрованию бюллетеня в браузере...</div>
+          <p id="already-voted-no-receipt" class="muted" style="margin:6px 0 0; display:none;">
+            Вы уже голосовали с этого аккаунта. Повторное голосование заблокировано, а в базе ЛК нет привязки к вашему хэшу для сохранения тайны выбора.
+          </p>
         </div>
       </div>
     </section>
 
-    <!-- TAB 2: OPEN BANK & MERKLE -->
-    <section id="tab-bank" class="tab-panel">
+    <!-- VIEW 3: ADMIN LOGIN -->
+    <section id="view-admin-login" class="card auth-card" style="display:none;">
+      <h2>Вход в режим администратора</h2>
+      <p class="muted">Демо-доступ: логин <code>admin</code>, пароль <code>admin</code>.</p>
+      <label for="admin-login">Логин</label>
+      <input id="admin-login" type="text" value="admin" />
+      <label for="admin-password">Пароль</label>
+      <input id="admin-password" type="password" value="admin" />
+      <div class="btn-row">
+        <button id="btn-admin-login" class="ok-btn">Войти в админку</button>
+        <button id="btn-admin-cancel" class="secondary">Назад к входу</button>
+      </div>
+      <div id="admin-error" class="error-text"></div>
+    </section>
+
+    <!-- VIEW 4: ADMIN PANEL -->
+    <section id="view-admin-panel" style="display:none;">
       <div class="card">
         <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; align-items:center;">
           <div>
-            <h2 style="margin-bottom:2px;">Открытый банк электронной урны и дерево Меркла</h2>
+            <h2 style="margin-bottom:4px;">Панель администратора: вклад каждого хэша в общую урну</h2>
             <p class="muted" style="margin:0;">
-              Каждый принятый шифротекст становится листом дерева Меркла. Кликните по листу или строке, чтобы увидеть путь доказательства до подписанного корня.
+              Видно каждый принятый хэш и как именно он изменил общий хэш выборов. Выбор избирателя зашифрован.
             </p>
           </div>
           <div class="btn-row" style="margin:0;">
-            <button id="btn-pin-snapshot" class="warn-btn sm">Закрепить снимок как наблюдатель</button>
-            <button id="btn-refresh-bank" class="secondary sm">Обновить</button>
+            <button id="btn-admin-tally" class="ok-btn sm">Подвести итоги</button>
+            <button id="btn-admin-audit" class="secondary sm">Проверить всю урну</button>
+            <button id="btn-admin-reset" class="warn-btn sm">Сбросить демо</button>
           </div>
         </div>
-        <div id="merkle-viz" class="merkle-svg-wrap" style="margin-top:12px;"></div>
+        <div id="admin-audit-box"></div>
+        <div id="admin-tally-box" style="margin-top:12px;"></div>
       </div>
 
       <div class="card">
-        <h3>Реестр зашифрованных бюллетеней (Bulletin Board)</h3>
+        <h3>Хэши в урне и их влияние на общий хэш выборов</h3>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>#</th>
-                <th>Проверочный код (SHA-256 бюллетеня)</th>
-                <th>Слот 0 (A, B — сжатые точки secp256k1)</th>
-                <th>Время UTC</th>
-                <th>Действие</th>
+                <th>Хэш-код бюллетеня</th>
+                <th>Общий хэш ДО → ПОСЛЕ</th>
+                <th>Выбор</th>
+                <th>Проверка</th>
               </tr>
             </thead>
-            <tbody id="urn-table-body"></tbody>
+            <tbody id="admin-hashes-body"></tbody>
           </table>
         </div>
       </div>
 
-      <div class="grid-2">
-        <div class="card">
-          <h3>Подписанные снимки урны (хэш-цепочка)</h3>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Записей</th>
-                  <th>Merkle Root</th>
-                  <th>Подпись урны</th>
-                </tr>
-              </thead>
-              <tbody id="snapshots-table-body"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="card">
-          <h3>Архитектурный разрыв контуров БД</h3>
-          <p class="muted">
-            Прямое сравнение таблиц SQLite: контур ЛК не хранит хэши бюллетеней, а урна не содержит ФИО и логинов.
-          </p>
-          <div id="contours-view" class="log-box" style="max-height:280px;">Загрузка...</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 3: INDEPENDENT VERIFIER -->
-    <section id="tab-verify" class="tab-panel">
-      <div class="grid-2">
-        <div class="card">
-          <h2>Личная проверка голоса (с любого устройства)</h2>
-          <p class="muted">
-            Вставьте публичный проверочный код. Модуль независимо проверит <strong>Merkle Inclusion Proof</strong>
-            и все ZKP-доказательства бюллетеня, не раскрывая кандидата.
-          </p>
-          <label for="verify-hash-input">Публичный проверочный код (64 hex-символа)</label>
-          <input id="verify-hash-input" type="text" class="mono" placeholder="вставьте SHA-256 хэш зашифрованного бюллетеня..." />
-
-          <label for="verify-secret-input">Необязательно: приватный секрет <code>r_secret</code> (для проверки выбранного кандидата)</label>
-          <textarea id="verify-secret-input" class="mono" rows="2" placeholder='необязательно: массив ["...", ...] из вашего личного носителя'></textarea>
-
-          <div class="btn-row">
-            <button id="btn-verify-ballot" class="ok-btn">Проверить запись и доказательство</button>
-          </div>
-          <div id="ballot-verify-result" style="margin-top:12px;"></div>
-        </div>
-
-        <div class="card">
-          <h2>Полный крипто-аудит всей урны и итогов</h2>
-          <p class="muted">
-            Все проверки выполняются <strong>напрямую у вас в браузере (JavaScript BigInt + WebCrypto SHA-256)</strong>.
-            Можно проверить живой сервер или загрузить независимый JSON-снимок.
-          </p>
-          <div class="btn-row">
-            <button id="btn-audit-live" class="ok-btn">Проверить всю урну в браузере</button>
-            <label class="btn secondary" style="margin:0; display:inline-flex; align-items:center;">
-              Проверить JSON-файл
-              <input id="audit-file-input" type="file" accept=".json" style="display:none;" />
-            </label>
-          </div>
-          <div id="full-audit-result" class="check-list" style="margin-top:12px;"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 4: THRESHOLD TALLY -->
-    <section id="tab-tally" class="tab-panel">
-      <div class="grid-2">
-        <div class="card">
-          <h2>Закрытие голосования и пороговая расшифровка (2 из 3)</h2>
-          <p class="muted">
-            Ни сервер, ни один член комиссии не владеют ключом целиком. Отдельные бюллетени никогда не расшифровываются:
-            шифротексты складываются гомоморфно, и кворум хранителей расшифровывает только общую сумму с DLEQ-доказательствами Chaum–Pedersen.
-          </p>
-          <div id="trustees-checkboxes" style="margin:12px 0;"></div>
-          <div class="btn-row">
-            <button id="btn-close-tally" class="ok-btn">Закрыть голосование и подсчитать итоги</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <h2>Опубликованные итоги</h2>
-          <div id="tally-bars">
-            <p class="muted">Голосование ещё открыто. Выберите минимум 2 хранителей ключа и нажмите кнопку подсчёта.</p>
-          </div>
-        </div>
-      </div>
-
       <div class="card">
-        <h3>Криптографические доказательства расшифровки итогов (Chaum–Pedersen DLEQ)</h3>
-        <div id="tally-proofs-view" class="log-box">Итоги ещё не опубликованы.</div>
-      </div>
-    </section>
-
-    <!-- TAB 5: ATTACK SANDBOX -->
-    <section id="tab-attacks" class="tab-panel">
-      <div class="card">
-        <h2>Стенд атак и демонстрация криптографической защиты</h2>
-        <p class="muted">
-          Нажмите на любой сценарий фальсификации, чтобы увидеть в реальном времени, как именно
-          независимый проверяющий модуль разоблачает манипуляцию. Любая атака обратима одной кнопкой.
-        </p>
-        <div class="btn-row">
-          <button class="danger-btn" data-tamper="modify_ballot">Атака 1: Подменить бюллетень #0 в БД</button>
-          <button class="danger-btn" data-tamper="delete_ballot">Атака 2: Удалить последний голос</button>
-          <button class="danger-btn" data-tamper="inject_invalid_zkp">Атака 3: Вбросить бюллетень со сломанным ZKP</button>
-          <button class="danger-btn" data-tamper="forge_tally">Атака 4: Приписать +5 голосов в итогах</button>
-          <button id="btn-split-view" class="warn-btn">Атака 5: Split-View (разные урны разным людям)</button>
-          <button id="btn-restore-attacks" class="ok-btn">Откатить атаку</button>
+        <h3>Пользователи системы (контур авторизации, без привязки к хэшу)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Логин</th>
+                <th>ФИО</th>
+                <th>Статус</th>
+                <th>Время голосования</th>
+              </tr>
+            </thead>
+            <tbody id="admin-voters-body"></tbody>
+          </table>
         </div>
-      </div>
-
-      <div class="card">
-        <h3>Результат обнаружения атаки (Независимый верификатор)</h3>
-        <div id="attack-output" class="check-list">
-          <div class="muted">Выберите сценарий выше для запуска демонстрации.</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 6: ADMIN MODE -->
-    <section id="tab-admin" class="tab-panel">
-      <div id="admin-login-card" class="card" style="max-width:480px;">
-        <h2>Вход в режим администратора</h2>
-        <p class="muted">
-          Для демонстрации используйте базовый доступ: логин <code>admin</code>, пароль <code>admin</code>.
-        </p>
-        <label for="admin-login-input">Логин администратора</label>
-        <input id="admin-login-input" type="text" value="admin" />
-        <label for="admin-password-input">Пароль</label>
-        <input id="admin-password-input" type="password" value="admin" />
-        <div class="btn-row">
-          <button id="btn-admin-login" class="ok-btn">Войти в панель администратора</button>
-        </div>
-        <div id="admin-login-error" class="muted" style="color:#fca5a5; margin-top:8px;"></div>
-      </div>
-
-      <div id="admin-dashboard" style="display:none;">
-        <div class="card">
-          <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; align-items:center;">
-            <div>
-              <h2 style="margin-bottom:2px;">Режим администратора: трассировка влияния каждого хэша</h2>
-              <p class="muted" style="margin:0;">
-                Для каждого бюллетеня видно, как именно его хэш сдвинул общий <strong>Merkle Root</strong> и гомоморфную сумму <strong>(A_sum, B_sum)</strong> — при полном сохранении тайны выбора.
-              </p>
-            </div>
-            <div class="btn-row" style="margin:0;">
-              <button id="btn-admin-refresh" class="secondary sm">Обновить трассировку</button>
-              <button id="btn-admin-logout" class="secondary sm">Выйти из админки</button>
-            </div>
-          </div>
-
-          <div class="callout" style="margin-top:12px;">
-            <strong>Граница секретности:</strong> даже в режиме администратора система <strong>не раскрывает</strong> ни ФИО проголосовавшего (разрыв через слепую подпись RSA), ни выбранного кандидата внутри шифротекста.
-          </div>
-
-          <div id="admin-summary-strip" class="kpi-grid" style="margin-top:12px; margin-bottom:0;"></div>
-        </div>
-
-        <div id="admin-impacts-list"></div>
       </div>
     </section>
   </div>

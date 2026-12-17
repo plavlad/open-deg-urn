@@ -24,6 +24,7 @@ from .service import (
     get_public_params,
     list_demo_voters,
     login_admin,
+    login_voter,
     lookup_ballot_proof,
     register_voter,
     reset_demo_election,
@@ -49,6 +50,11 @@ class BlindSignReq(BaseModel):
     login: str
     passcode: str
     blinded_message_hex: str
+
+
+class VoterLoginReq(BaseModel):
+    login: str
+    passcode: str
 
 
 class CastBallotReq(BaseModel):
@@ -120,6 +126,13 @@ def create_app(db_path: Path | None = None, rsa_bits: int = 2048) -> FastAPI:
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @application.post("/api/auth/login")
+    def api_login_voter(req: VoterLoginReq):
+        try:
+            return login_voter(target_db, DEFAULT_ELECTION_ID, req.login, req.passcode)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     @application.post("/api/auth/blind-sign")
     def api_blind_sign(req: BlindSignReq):

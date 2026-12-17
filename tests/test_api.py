@@ -176,3 +176,10 @@ def test_admin_mode_auth_and_per_hash_impact_tracing(tmp_path: Path):
                     )
         # Final root matches summary
         assert impacts[-1]["merkle_impact"]["root_after"] == data["summary"]["current_merkle_root"]
+        assert len(data["voters"]) == 8
+
+        # Voter login check
+        assert client.post("/api/auth/login", json={"login": "kuznetsova", "passcode": "bad"}).status_code == 403
+        v_login = client.post("/api/auth/login", json={"login": "kuznetsova", "passcode": "4444"})
+        assert v_login.status_code == 200
+        assert v_login.json()["has_voted"] is False

@@ -282,6 +282,33 @@ def register_voter(
     return {"login": clean_login, "full_name": full_name.strip(), "has_voted": False}
 
 
+def login_voter(
+    db_path: Path,
+    election_id: str,
+    login: str,
+    passcode: str,
+) -> dict[str, Any]:
+    """Authenticate voter in Contour 1 (Mock ESIA) without issuing a ballot yet."""
+    clean_login = login.strip().lower()
+    with get_conn(db_path) as conn:
+        voter = conn.execute(
+            """
+            SELECT login, full_name, snils_masked, passcode, has_voted, voted_at
+            FROM voters WHERE election_id = ? AND login = ?
+            """,
+            (election_id, clean_login),
+        ).fetchone()
+    if voter is None or voter["passcode"] != passcode:
+        raise PermissionError("Неверный логин или пароль")
+    return {
+        "login": voter["login"],
+        "full_name": voter["full_name"],
+        "snils_masked": voter["snils_masked"],
+        "has_voted": bool(voter["has_voted"]),
+        "voted_at": voter["voted_at"],
+    }
+
+
 def issue_blind_token(
     db_path: Path,
     election_id: str,
@@ -1058,6 +1085,10 @@ def get_admin_hash_impacts(db_path: Path, election_id: str = DEFAULT_ELECTION_ID
         spent_tokens = conn.execute(
             "SELECT COUNT(*) AS cnt FROM spent_tokens WHERE election_id = ?", (election_id,)
         ).fetchone()["cnt"]
+        voter_rows = conn.execute(
+            "SELECT id, login, full_name, snils_masked, has_voted, voted_at FROM voters WHERE election_id = ? ORDER BY id ASC",
+            (election_id,),
+        ).fetchall()
 
     snap_by_count = {int(s["ballot_count"]): dict(s) for s in snapshot_rows}
     leaves = [bytes.fromhex(r["ballot_hash"]) for r in ballot_rows]
@@ -1164,5 +1195,16 @@ def get_admin_hash_impacts(db_path: Path, election_id: str = DEFAULT_ELECTION_ID
             "final_b_sums": [p.to_hex() for p in b_running],
         },
         "candidates": candidates,
+        "voters": [
+            {
+                "id": v["id"],
+                "login": v["login"],
+                "full_name": v["full_name"],
+                "snils_masked": v["snils_masked"],
+                "has_voted": bool(v["has_voted"]),
+                "voted_at": v["voted_at"],
+            }
+            for v in voter_rows
+        ],
         "hash_impacts": impacts,
     }
