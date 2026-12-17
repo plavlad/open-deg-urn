@@ -36,15 +36,18 @@
 
       <!-- Compact hash checker drawer -->
       <div id="hash-check-drawer" style="display:none; margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
-        <label for="check-hash-input">Введите ваш хэш-код бюллетеня (проверка с любого устройства, не раскрывает кандидата)</label>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <input id="check-hash-input" type="text" class="mono" placeholder="вставьте 64-символьный хэш-код..." style="flex:1 1 320px;" />
-          <button id="btn-run-hash-check" class="ok-btn sm">Проверить</button>
-        </div>
-        <details style="margin-top:8px;">
-          <summary class="muted" style="cursor:pointer;">Дополнительно: проверить за кого именно (по личному секретному коду)</summary>
-          <input id="check-secret-input" type="text" class="mono" placeholder='личный секрет проверки ["...", ...]' style="margin-top:6px;" />
-        </details>
+        <form id="form-hash-check">
+          <label for="check-hash-input">Введите ваш хэш-код бюллетеня (проверка с любого устройства, не раскрывает кандидата)</label>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <input id="check-hash-input" type="text" class="mono" placeholder="вставьте 64-символьный хэш-код..." style="flex:1 1 320px;" />
+            <button id="btn-run-hash-check" class="ok-btn sm" type="submit">Проверить</button>
+          </div>
+          <details style="margin-top:8px;">
+            <summary class="muted" style="cursor:pointer;">Дополнительно: проверить за кого именно (по личному секретному коду)</summary>
+            <label for="check-secret-input">Личный секретный код (массив r_secret)</label>
+            <input id="check-secret-input" type="text" class="mono" placeholder='["...", ...]' />
+          </details>
+        </form>
         <div id="hash-check-result"></div>
       </div>
     </section>
@@ -57,40 +60,40 @@
       </div>
 
       <!-- Login form -->
-      <div id="pane-login">
+      <form id="pane-login">
         <label for="login-username">Логин</label>
-        <input id="login-username" type="text" placeholder="например, kuznetsova" />
+        <input id="login-username" type="text" autocomplete="username" placeholder="например, kuznetsova" />
 
         <label for="login-password">Пароль</label>
-        <input id="login-password" type="password" placeholder="введите пароль" />
+        <input id="login-password" type="password" autocomplete="current-password" placeholder="введите пароль" />
 
         <div class="btn-row">
-          <button id="btn-voter-login" class="ok-btn" style="width:100%;">Войти и проголосовать</button>
+          <button id="btn-voter-login" class="ok-btn" type="submit" style="width:100%;">Войти и проголосовать</button>
         </div>
-        <div id="login-error" class="error-text"></div>
+        <div id="login-error" class="error-text" role="alert"></div>
 
         <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
           <div class="muted">Быстрый вход (демо-пользователи):</div>
           <div id="demo-voter-chips" class="chips"></div>
         </div>
-      </div>
+      </form>
 
       <!-- Register form -->
-      <div id="pane-register" style="display:none;">
+      <form id="pane-register" style="display:none;">
         <label for="reg-username">Придумайте логин</label>
-        <input id="reg-username" type="text" placeholder="например, kirill" />
+        <input id="reg-username" type="text" autocomplete="username" placeholder="например, kirill" />
 
         <label for="reg-fullname">ФИО</label>
-        <input id="reg-fullname" type="text" placeholder="например, Соколов Кирилл" />
+        <input id="reg-fullname" type="text" autocomplete="name" placeholder="например, Соколов Кирилл" />
 
         <label for="reg-password">Придумайте пароль</label>
-        <input id="reg-password" type="password" placeholder="например, 1234" />
+        <input id="reg-password" type="password" autocomplete="new-password" placeholder="например, 1234" />
 
         <div class="btn-row">
-          <button id="btn-voter-register" class="ok-btn" style="width:100%;">Создать пользователя и войти</button>
+          <button id="btn-voter-register" class="ok-btn" type="submit" style="width:100%;">Создать пользователя и войти</button>
         </div>
-        <div id="register-error" class="error-text"></div>
-      </div>
+        <div id="register-error" class="error-text" role="alert"></div>
+      </form>
     </section>
 
     <!-- VIEW 2: VOTER BALLOT -->
@@ -125,7 +128,8 @@
             </div>
             <details style="margin-top:10px;">
               <summary class="muted" style="cursor:pointer;">Показать личный секретный код (для проверки конкретного кандидата с другого устройства)</summary>
-              <textarea id="my-ballot-secret" class="mono" rows="2" readonly style="margin-top:6px;"></textarea>
+              <label for="my-ballot-secret">Ваш личный секретный код</label>
+              <textarea id="my-ballot-secret" class="mono" rows="2" readonly></textarea>
             </details>
           </div>
           <p id="already-voted-no-receipt" class="muted" style="margin:6px 0 0; display:none;">
@@ -137,17 +141,19 @@
 
     <!-- VIEW 3: ADMIN LOGIN -->
     <section id="view-admin-login" class="card auth-card" style="display:none;">
-      <h2>Вход в режим администратора</h2>
-      <p class="muted">Демо-доступ: логин <code>admin</code>, пароль <code>admin</code>.</p>
-      <label for="admin-login">Логин</label>
-      <input id="admin-login" type="text" value="admin" />
-      <label for="admin-password">Пароль</label>
-      <input id="admin-password" type="password" value="admin" />
-      <div class="btn-row">
-        <button id="btn-admin-login" class="ok-btn">Войти в админку</button>
-        <button id="btn-admin-cancel" class="secondary">Назад к входу</button>
-      </div>
-      <div id="admin-error" class="error-text"></div>
+      <form id="form-admin-login">
+        <h2>Вход в режим администратора</h2>
+        <p class="muted">Демо-доступ: логин <code>admin</code>, пароль <code>admin</code>.</p>
+        <label for="admin-login">Логин</label>
+        <input id="admin-login" type="text" autocomplete="username" value="admin" />
+        <label for="admin-password">Пароль</label>
+        <input id="admin-password" type="password" autocomplete="current-password" value="admin" />
+        <div class="btn-row">
+          <button id="btn-admin-login" class="ok-btn" type="submit">Войти в админку</button>
+          <button id="btn-admin-cancel" class="secondary" type="button">Назад к входу</button>
+        </div>
+        <div id="admin-error" class="error-text" role="alert"></div>
+      </form>
     </section>
 
     <!-- VIEW 4: ADMIN PANEL -->
@@ -161,9 +167,10 @@
             </p>
           </div>
           <div class="btn-row" style="margin:0;">
-            <button id="btn-admin-tally" class="ok-btn sm">Подвести итоги</button>
-            <button id="btn-admin-audit" class="secondary sm">Проверить всю урну</button>
-            <button id="btn-admin-reset" class="warn-btn sm">Сбросить демо</button>
+            <button id="btn-admin-tally" class="ok-btn sm" type="button">Подвести итоги</button>
+            <button id="btn-admin-audit" class="secondary sm" type="button">Проверить всю урну</button>
+            <button id="btn-admin-reset" class="warn-btn sm" type="button">Заполнить демо</button>
+            <button id="btn-admin-wipe" class="danger-btn sm" type="button">Удалить всю БД до нуля</button>
           </div>
         </div>
         <div id="admin-audit-box"></div>

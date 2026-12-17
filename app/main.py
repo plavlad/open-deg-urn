@@ -33,6 +33,7 @@ from .service import (
     simulate_tamper,
     issue_blind_token,
     verify_admin_token,
+    wipe_database_to_zero,
 )
 from .verifier import verify_full_ledger
 
@@ -236,6 +237,12 @@ def create_app(db_path: Path | None = None, rsa_bits: int = 2048) -> FastAPI:
             return get_admin_hash_impacts(target_db, DEFAULT_ELECTION_ID)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/api/admin/wipe-db")
+    def api_admin_wipe_db(x_admin_token: str | None = Header(default=None, alias="X-Admin-Token")):
+        if not verify_admin_token(target_db, DEFAULT_ELECTION_ID, x_admin_token):
+            raise HTTPException(status_code=401, detail="Требуется авторизация в режиме администратора")
+        return wipe_database_to_zero(target_db, DEFAULT_ELECTION_ID, rsa_bits=application.state.rsa_bits)
 
     application.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     return application

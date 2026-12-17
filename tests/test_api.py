@@ -183,3 +183,18 @@ def test_admin_mode_auth_and_per_hash_impact_tracing(tmp_path: Path):
         v_login = client.post("/api/auth/login", json={"login": "kuznetsova", "passcode": "4444"})
         assert v_login.status_code == 200
         assert v_login.json()["has_voted"] is False
+
+        # Wipe database completely to zero (admin only)
+        assert client.post("/api/admin/wipe-db").status_code == 401
+        wipe_res = client.post("/api/admin/wipe-db", headers={"X-Admin-Token": token})
+        assert wipe_res.status_code == 200
+        wipe_data = wipe_res.json()
+        assert wipe_data["wiped"] is True
+        new_token = wipe_data["token"]
+
+        after_wipe = client.get("/api/admin/hash-impacts", headers={"X-Admin-Token": new_token}).json()
+        assert after_wipe["summary"]["voters_total"] == 0
+        assert after_wipe["summary"]["ballots_in_urn"] == 0
+        assert after_wipe["voters"] == []
+        assert after_wipe["hash_impacts"] == []
+        assert after_wipe["status"] == "OPEN"

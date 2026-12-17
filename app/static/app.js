@@ -144,6 +144,10 @@ function renderAll() {
 function renderDemoChips() {
   const wrap = $("demo-voter-chips");
   wrap.innerHTML = "";
+  if (!state.voters.length) {
+    wrap.innerHTML = `<span class="muted">Пользователей в базе пока нет. Создайте первого на вкладке «Создать пользователя».</span>`;
+    return;
+  }
   for (const v of state.voters) {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -437,17 +441,21 @@ function renderAdminPanel(data) {
   }
 
   // Voters table (no ballot hash link!)
-  $("admin-voters-body").innerHTML = (data.voters || [])
-    .map(
-      (v) => `
+  if (!data.voters || !data.voters.length) {
+    $("admin-voters-body").innerHTML = `<tr><td colspan="4" class="muted">Пользователей нет (база данных пуста).</td></tr>`;
+  } else {
+    $("admin-voters-body").innerHTML = data.voters
+      .map(
+        (v) => `
       <tr>
         <td class="mono">${escapeHtml(v.login)}</td>
         <td>${escapeHtml(v.full_name)}</td>
         <td>${v.has_voted ? `<span class="badge ok">Проголосовал ✓</span>` : `<span class="badge warn">Не голосовал</span>`}</td>
         <td class="muted">${escapeHtml(v.voted_at || "—")}</td>
       </tr>`
-    )
-    .join("");
+      )
+      .join("");
+  }
 
   // Tally if already closed
   const tally = state.ledger?.tally;
@@ -489,8 +497,38 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("pane-login").style.display = "none";
   };
 
-  $("btn-voter-login").onclick = handleVoterLogin;
-  $("btn-voter-register").onclick = handleVoterRegister;
+  $("pane-login").onsubmit = (e) => {
+    e.preventDefault();
+    handleVoterLogin();
+  };
+  $("pane-register").onsubmit = (e) => {
+    e.preventDefault();
+    handleVoterRegister();
+  };
+  $("form-hash-check").onsubmit = (e) => {
+    e.preventDefault();
+    handleVerifyHash();
+  };
+  $("form-admin-login").onsubmit = async (e) => {
+    e.preventDefault();
+    $("admin-error").textContent = "";
+    try {
+      const res = await apiJson("/api/admin/login", {
+        method: "POST",
+        body: JSON.stringify({
+          login: $("admin-login").value,
+          password: $("admin-password").value,
+        }),
+      });
+      state.adminToken = res.token;
+      sessionStorage.setItem(ADMIN_TOKEN_KEY, res.token);
+      state.viewMode = "admin-panel";
+      await refreshAll();
+    } catch (err) {
+      $("admin-error").textContent = err.message;
+    }
+  };
+
   $("btn-cast-vote").onclick = handleCastVote;
   $("btn-benaloh-check").onclick = handleBenalohCheck;
 
@@ -511,7 +549,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     const d = $("hash-check-drawer");
     d.style.display = d.style.display === "none" ? "block" : "none";
   };
-  $("btn-run-hash-check").onclick = handleVerifyHash;
 
   $("btn-open-admin").onclick = () => {
     state.viewMode = "admin-login";
@@ -521,25 +558,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("btn-admin-cancel").onclick = () => {
     state.viewMode = state.voterSession ? "vote" : "auth";
     renderAll();
-  };
-
-  $("btn-admin-login").onclick = async () => {
-    $("admin-error").textContent = "";
-    try {
-      const res = await apiJson("/api/admin/login", {
-        method: "POST",
-        body: JSON.stringify({
-          login: $("admin-login").value,
-          password: $("admin-password").value,
-        }),
-      });
-      state.adminToken = res.token;
-      sessionStorage.setItem(ADMIN_TOKEN_KEY, res.token);
-      state.viewMode = "admin-panel";
-      await refreshAll();
-    } catch (err) {
-      $("admin-error").textContent = err.message;
-    }
   };
 
   $("btn-logout").onclick = () => {
@@ -580,6 +598,23 @@ document.addEventListener("DOMContentLoaded", async () => {
     state.viewMode = "auth";
     $("admin-audit-box").innerHTML = "";
     await refreshAll();
+  };
+
+  $("btn-admin-wipe").onclick = async () => {
+    if (!confirm("Удалить ВСЕХ пользователей и ВСЕ голоса из базы данных до нуля?")) return;
+    try {
+      const res = await apiJson("/api/admin/wipe-db", {
+        method: "POST",
+        headers: { "X-Admin-Token": state.adminToken },
+      });
+      state.adminToken = res.token;
+      sessionStorage.setItem(ADMIN_TOKEN_KEY, res.token);
+      saveVoterSession(null);
+      $("admin-audit-box").innerHTML = `<div class="check-item ok"><strong>✓ ${escapeHtml(res.message)}</strong></div>`;
+      await refreshAll();
+    } catch (err) {
+      alert(err.message);
+    }
   };
 
   await refreshAll();

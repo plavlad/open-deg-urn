@@ -95,8 +95,9 @@ def ensure_demo_election(
     election_id: str = DEFAULT_ELECTION_ID,
     rsa_bits: int = 2048,
     seed_initial_votes: bool = True,
+    seed_voters: bool = True,
 ) -> None:
-    """Create demo election, threshold keys, blind RSA issuer, voters, and optional initial ballots."""
+    """Create demo election, threshold keys, blind RSA issuer, optional voters, and optional initial ballots."""
     init_db(db_path)
     with get_conn(db_path) as conn:
         existing = conn.execute("SELECT id FROM elections WHERE id = ?", (election_id,)).fetchone()
@@ -143,14 +144,15 @@ def ensure_demo_election(
                 (election_id, t.index, t.name, t.role, scalar_to_hex(t.share), t.public_key_hex),
             )
 
-        for login, full_name, snils, passcode in DEMO_VOTERS:
-            conn.execute(
-                """
-                INSERT INTO voters (election_id, login, full_name, snils_masked, passcode, has_voted)
-                VALUES (?, ?, ?, ?, ?, 0)
-                """,
-                (election_id, login, full_name, snils, passcode),
-            )
+        if seed_voters:
+            for login, full_name, snils, passcode in DEMO_VOTERS:
+                conn.execute(
+                    """
+                    INSERT INTO voters (election_id, login, full_name, snils_masked, passcode, has_voted)
+                    VALUES (?, ?, ?, ?, ?, 0)
+                    """,
+                    (election_id, login, full_name, snils, passcode),
+                )
 
         # Initial empty snapshot (genesis)
         empty_mroot = compute_root([]).hex()
@@ -169,7 +171,7 @@ def ensure_demo_election(
         )
 
     # Seed 3 realistic initial ballots using real blind signatures & ZKP so the open bank is immediately rich
-    if seed_initial_votes:
+    if seed_initial_votes and seed_voters:
         from .crypto.blind_rsa import blind_token, unblind_signature
 
         initial_choices = [
@@ -196,14 +198,52 @@ def reset_demo_election(
     election_id: str = DEFAULT_ELECTION_ID,
     rsa_bits: int = 2048,
     seed_initial_votes: bool = True,
+    seed_voters: bool = True,
 ) -> None:
     """Drop and recreate the demo election cleanly."""
     init_db(db_path)
     with get_conn(db_path) as conn:
         conn.execute("DELETE FROM elections WHERE id = ?", (election_id,))
     ensure_demo_election(
-        db_path, election_id=election_id, rsa_bits=rsa_bits, seed_initial_votes=seed_initial_votes
+        db_path,
+        election_id=election_id,
+        rsa_bits=rsa_bits,
+        seed_initial_votes=seed_initial_votes,
+        seed_voters=seed_voters,
     )
+
+
+def wipe_database_to_zero(
+    db_path: Path,
+    election_id: str = DEFAULT_ELECTION_ID,
+    rsa_bits: int = 2048,
+) -> dict[str, Any]:
+    """Completely wipe all voters, ballots, tokens, snapshots, and tallies down to zero."""
+    init_db(db_path)
+    with get_conn(db_path) as conn:
+        for table in (
+            "tamper_backups",
+            "tally_results",
+            "snapshots",
+            "ballots",
+            "spent_tokens",
+            "voters",
+            "trustees",
+            "elections",
+        ):
+            conn.execute(f"DELETE FROM {table}")
+    ensure_demo_election(
+        db_path,
+        election_id=election_id,
+        rsa_bits=rsa_bits,
+        seed_initial_votes=False,
+        seed_voters=False,
+    )
+    return {
+        "wiped": True,
+        "token": _derive_admin_token(db_path, election_id),
+        "message": "База данных полностью очищена до нуля (0 пользователей, 0 голосов).",
+    }
 
 
 def get_public_params(db_path: Path, election_id: str = DEFAULT_ELECTION_ID) -> dict[str, Any]:
