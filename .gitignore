@@ -19,3 +19,16 @@ venv/
 .DS_Store
 .vscode/
 .idea/
+
+# Android / Gradle
+android_app/.gradle/
+android_app/build/
+android_app/*/build/
+android_app/local.properties
+android_app/*.iml
+android_app/.cxx/
+*.apk
+*.aab
+*.ap_
+*.jks
+*.keystore
