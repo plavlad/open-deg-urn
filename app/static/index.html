@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Открытая проверка электронной урны — криптографический мониторинг ДЭГ</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>Открытая проверка электронной урны ДЭГ</h1>
+        <p id="election-subtitle">Криптографический мониторинг и сквозная проверка (E2E-V) без раскрытия голосов</p>
+      </div>
+      <div class="header-actions">
+        <span id="status-badge" class="badge ok">ГОЛОСОВАНИЕ ОТКРЫТО</span>
+        <button id="btn-export-ledger" class="secondary sm">Скачать снимок JSON</button>
+        <button id="btn-reset-demo" class="secondary sm">Пересоздать демо</button>
+      </div>
+    </header>
+
+    <div id="tamper-banner" class="alert-banner">
+      <div>
+        <strong>ВНИМАНИЕ: Активна симуляция подмены/атаки!</strong>
+        <span id="tamper-banner-text"></span>
+      </div>
+      <button id="btn-restore-banner" class="ok-btn sm">Восстановить урну</button>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Бюллетеней в урне</div>
+        <div class="kpi-value" id="kpi-count">—</div>
+        <div class="kpi-sub" id="kpi-voters-voted">Проголосовало в ЛК: —</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Текущий Merkle Root</div>
+        <div class="kpi-value mono" id="kpi-root" style="font-size:0.9rem;">—</div>
+        <div class="kpi-sub" id="kpi-root-status">Проверка подписи...</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Ключ выборов (secp256k1)</div>
+        <div class="kpi-value mono" id="kpi-pk" style="font-size:0.9rem;">—</div>
+        <div class="kpi-sub" id="kpi-threshold">Порог расшифровки: —</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Снимок наблюдателя (локально)</div>
+        <div class="kpi-value" id="kpi-observer">Не закреплён</div>
+        <div class="kpi-sub" id="kpi-observer-sub">Закрепите снимок в разделе «Открытый банк»</div>
+      </div>
+    </div>
+
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="vote">1. Голосование (ЛК + Шифрование)</button>
+      <button class="tab-btn" data-tab="bank">2. Открытый банк и дерево Меркла</button>
+      <button class="tab-btn" data-tab="verify">3. Независимый проверяющий модуль</button>
+      <button class="tab-btn" data-tab="tally">4. Пороговый подсчёт итогов</button>
+      <button class="tab-btn" data-tab="attacks">5. Стенд атак и правовая защита</button>
+    </nav>
+
+    <!-- TAB 1: VOTING -->
+    <section id="tab-vote" class="tab-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Контур 1: Личный кабинет (мок ЕСИА / Госуслуг)</h2>
+          <p class="muted">
+            БД авторизации проверяет право голоса и исключает повторное голосование, выдавая
+            <strong>слепую подпись RSA</strong>. Сервер ЛК не видит ни токен допуска, ни бюллетень.
+          </p>
+          <div class="muted" style="margin-top:8px;">Быстрый выбор демо-избирателя:</div>
+          <div id="voter-chips" class="voter-chips"></div>
+
+          <label for="auth-login">Логин избирателя</label>
+          <input id="auth-login" type="text" placeholder="например, kuznetsova" />
+
+          <label for="auth-passcode">Код подтверждения</label>
+          <input id="auth-passcode" type="password" placeholder="например, 4444" />
+
+          <details style="margin-top:14px;">
+            <summary class="muted" style="cursor:pointer;">+ Зарегистрировать нового избирателя в БД ЛК</summary>
+            <label for="reg-login">Логин</label>
+            <input id="reg-login" type="text" placeholder="novikov" />
+            <label for="reg-name">ФИО</label>
+            <input id="reg-name" type="text" placeholder="Новиков Пётр Ильич" />
+            <label for="reg-pass">Код доступа</label>
+            <input id="reg-pass" type="text" placeholder="1234" />
+            <div class="btn-row">
+              <button id="btn-register-voter" class="secondary sm">Добавить в БД ЛК</button>
+            </div>
+          </details>
+        </div>
+
+        <div class="card">
+          <h2>Выбор кандидата и клиентское шифрование</h2>
+          <p class="muted">
+            Открытый выбор никогда не покидает браузер. Клиент шифрует голос по
+            <strong>Exponential ElGamal</strong> со случайным 256-битным фактором <code>r</code> и строит ZKP.
+          </p>
+          <div id="candidate-list" class="candidate-list"></div>
+
+          <div class="btn-row">
+            <button id="btn-benaloh" class="secondary">Пробный аудит (Benaloh Challenge)</button>
+            <button id="btn-cast-vote" class="ok-btn">Зашифровать и отправить в урну</button>
+          </div>
+
+          <div id="benaloh-result" class="callout" style="display:none;"></div>
+
+          <div id="vote-receipt" class="receipt-box" style="display:none;">
+            <h3 style="margin-top:0; color:#86efac;">Голос принят в электронную урну</h3>
+            <p class="muted" style="margin:4px 0 8px;">
+              Публичный проверочный код — это <code>SHA-256</code> зашифрованного бюллетеня. Он не раскрывает кандидата и не перебирается по словарю.
+            </p>
+            <label>Публичный проверочный код (указатель в урне):</label>
+            <input id="receipt-hash" type="text" class="mono" readonly />
+            <div class="btn-row">
+              <button id="btn-goto-verify" class="sm">Проверить в Независимом модуле →</button>
+            </div>
+            <details style="margin-top:10px;">
+              <summary class="muted" style="cursor:pointer;">Приватный секрет проверки (r_secret) — для личной проверки выбора с другого устройства</summary>
+              <div class="callout warn" style="margin-top:8px;">
+                <strong>Правовой аспект (receipt-freeness):</strong> если сохранить этот секрет <code>r</code>, вы сможете проверить конкретного кандидата с любого устройства, но при передаче третьим лицам он служит квитанцией. В системах уровня Helios после Benaloh-аудита <code>r</code> стирается.
+              </div>
+              <textarea id="receipt-secret" class="mono" rows="3" readonly></textarea>
+            </details>
+          </div>
+
+          <label style="margin-top:14px;">Журнал криптографических операций клиента:</label>
+          <div id="vote-log" class="log-box">Готов к шифрованию бюллетеня в браузере...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: OPEN BANK & MERKLE -->
+    <section id="tab-bank" class="tab-panel">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; align-items:center;">
+          <div>
+            <h2 style="margin-bottom:2px;">Открытый банк электронной урны и дерево Меркла</h2>
+            <p class="muted" style="margin:0;">
+              Каждый принятый шифротекст становится листом дерева Меркла. Кликните по листу или строке, чтобы увидеть путь доказательства до подписанного корня.
+            </p>
+          </div>
+          <div class="btn-row" style="margin:0;">
+            <button id="btn-pin-snapshot" class="warn-btn sm">Закрепить снимок как наблюдатель</button>
+            <button id="btn-refresh-bank" class="secondary sm">Обновить</button>
+          </div>
+        </div>
+        <div id="merkle-viz" class="merkle-svg-wrap" style="margin-top:12px;"></div>
+      </div>
+
+      <div class="card">
+        <h3>Реестр зашифрованных бюллетеней (Bulletin Board)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Проверочный код (SHA-256 бюллетеня)</th>
+                <th>Слот 0 (A, B — сжатые точки secp256k1)</th>
+                <th>Время UTC</th>
+                <th>Действие</th>
+              </tr>
+            </thead>
+            <tbody id="urn-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>Подписанные снимки урны (хэш-цепочка)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Записей</th>
+                  <th>Merkle Root</th>
+                  <th>Подпись урны</th>
+                </tr>
+              </thead>
+              <tbody id="snapshots-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Архитектурный разрыв контуров БД</h3>
+          <p class="muted">
+            Прямое сравнение таблиц SQLite: контур ЛК не хранит хэши бюллетеней, а урна не содержит ФИО и логинов.
+          </p>
+          <div id="contours-view" class="log-box" style="max-height:280px;">Загрузка...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: INDEPENDENT VERIFIER -->
+    <section id="tab-verify" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Личная проверка голоса (с любого устройства)</h2>
+          <p class="muted">
+            Вставьте публичный проверочный код. Модуль независимо проверит <strong>Merkle Inclusion Proof</strong>
+            и все ZKP-доказательства бюллетеня, не раскрывая кандидата.
+          </p>
+          <label for="verify-hash-input">Публичный проверочный код (64 hex-символа)</label>
+          <input id="verify-hash-input" type="text" class="mono" placeholder="вставьте SHA-256 хэш зашифрованного бюллетеня..." />
+
+          <label for="verify-secret-input">Необязательно: приватный секрет <code>r_secret</code> (для проверки выбранного кандидата)</label>
+          <textarea id="verify-secret-input" class="mono" rows="2" placeholder='необязательно: массив ["...", ...] из вашего личного носителя'></textarea>
+
+          <div class="btn-row">
+            <button id="btn-verify-ballot" class="ok-btn">Проверить запись и доказательство</button>
+          </div>
+          <div id="ballot-verify-result" style="margin-top:12px;"></div>
+        </div>
+
+        <div class="card">
+          <h2>Полный крипто-аудит всей урны и итогов</h2>
+          <p class="muted">
+            Все проверки выполняются <strong>напрямую у вас в браузере (JavaScript BigInt + WebCrypto SHA-256)</strong>.
+            Можно проверить живой сервер или загрузить независимый JSON-снимок.
+          </p>
+          <div class="btn-row">
+            <button id="btn-audit-live" class="ok-btn">Проверить всю урну в браузере</button>
+            <label class="btn secondary" style="margin:0; display:inline-flex; align-items:center;">
+              Проверить JSON-файл
+              <input id="audit-file-input" type="file" accept=".json" style="display:none;" />
+            </label>
+          </div>
+          <div id="full-audit-result" class="check-list" style="margin-top:12px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: THRESHOLD TALLY -->
+    <section id="tab-tally" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Закрытие голосования и пороговая расшифровка (2 из 3)</h2>
+          <p class="muted">
+            Ни сервер, ни один член комиссии не владеют ключом целиком. Отдельные бюллетени никогда не расшифровываются:
+            шифротексты складываются гомоморфно, и кворум хранителей расшифровывает только общую сумму с DLEQ-доказательствами Chaum–Pedersen.
+          </p>
+          <div id="trustees-checkboxes" style="margin:12px 0;"></div>
+          <div class="btn-row">
+            <button id="btn-close-tally" class="ok-btn">Закрыть голосование и подсчитать итоги</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Опубликованные итоги</h2>
+          <div id="tally-bars">
+            <p class="muted">Голосование ещё открыто. Выберите минимум 2 хранителей ключа и нажмите кнопку подсчёта.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Криптографические доказательства расшифровки итогов (Chaum–Pedersen DLEQ)</h3>
+        <div id="tally-proofs-view" class="log-box">Итоги ещё не опубликованы.</div>
+      </div>
+    </section>
+
+    <!-- TAB 5: ATTACK SANDBOX -->
+    <section id="tab-attacks" class="tab-panel">
+      <div class="card">
+        <h2>Стенд атак и демонстрация криптографической защиты</h2>
+        <p class="muted">
+          Нажмите на любой сценарий фальсификации, чтобы увидеть в реальном времени, как именно
+          независимый проверяющий модуль разоблачает манипуляцию. Любая атака обратима одной кнопкой.
+        </p>
+        <div class="btn-row">
+          <button class="danger-btn" data-tamper="modify_ballot">Атака 1: Подменить бюллетень #0 в БД</button>
+          <button class="danger-btn" data-tamper="delete_ballot">Атака 2: Удалить последний голос</button>
+          <button class="danger-btn" data-tamper="inject_invalid_zkp">Атака 3: Вбросить бюллетень со сломанным ZKP</button>
+          <button class="danger-btn" data-tamper="forge_tally">Атака 4: Приписать +5 голосов в итогах</button>
+          <button id="btn-split-view" class="warn-btn">Атака 5: Split-View (разные урны разным людям)</button>
+          <button id="btn-restore-attacks" class="ok-btn">Откатить атаку</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Результат обнаружения атаки (Независимый верификатор)</h3>
+        <div id="attack-output" class="check-list">
+          <div class="muted">Выберите сценарий выше для запуска демонстрации.</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="/static/crypto.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
