@@ -8,42 +8,41 @@
 </head>
 <body>
   <div class="container">
-    <header>
-      <div class="brand">
+    <header class="masthead">
+      <div>
         <h1>Открытая электронная урна ДЭГ</h1>
-        <p id="election-title">Криптографический мониторинг выборов без раскрытия голосов</p>
+        <p id="election-title" class="masthead-sub">Выборы депутата Совета округа № 7</p>
       </div>
       <div class="header-actions">
-        <span id="status-badge" class="badge ok">Голосование открыто</span>
+        <span id="status-badge" class="status-tag ok">Голосование открыто</span>
         <span id="session-label" class="muted" style="display:none;"></span>
-        <button id="btn-open-admin" class="secondary sm">Режим админа</button>
-        <button id="btn-logout" class="secondary sm" style="display:none;">Выйти</button>
+        <button id="btn-open-admin" class="secondary sm" type="button">Режим админа</button>
+        <button id="btn-logout" class="secondary sm" type="button" style="display:none;">Выйти</button>
       </div>
     </header>
 
     <!-- ALWAYS VISIBLE: GLOBAL URN HASH -->
-    <section class="urn-banner">
-      <div class="urn-banner-top">
-        <div style="flex:1 1 520px;">
-          <div class="urn-label">Общий хэш всех выборов (общая электронная урна)</div>
+    <section class="urn-ledger-bar" aria-label="Общий хэш электронной урны">
+      <div class="urn-ledger-grid">
+        <div class="urn-hash-block">
+          <div class="urn-label">Общий хэш всех выборов (итоговый корень урны)</div>
           <div id="global-urn-hash" class="urn-hash-value mono">—</div>
         </div>
-        <div class="urn-meta">
-          <span class="badge info">Голосов в урне: <strong id="global-urn-count" style="margin-left:4px;">0</strong></span>
-          <button id="btn-toggle-check" class="secondary sm">Проверить свой хэш-код</button>
+        <div class="urn-side">
+          <div class="urn-counter tnum">Бюллетеней в урне: <strong id="global-urn-count">0</strong></div>
+          <button id="btn-toggle-check" class="secondary sm" type="button">Проверить свой хэш-код</button>
         </div>
       </div>
 
-      <!-- Compact hash checker drawer -->
-      <div id="hash-check-drawer" style="display:none; margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
+      <div id="hash-check-drawer" class="drawer" style="display:none;">
         <form id="form-hash-check">
-          <label for="check-hash-input">Введите ваш хэш-код бюллетеня (проверка с любого устройства, не раскрывает кандидата)</label>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <input id="check-hash-input" type="text" class="mono" placeholder="вставьте 64-символьный хэш-код..." style="flex:1 1 320px;" />
-            <button id="btn-run-hash-check" class="ok-btn sm" type="submit">Проверить</button>
+          <label for="check-hash-input">Хэш-код вашего бюллетеня (проверка вхождения без раскрытия кандидата)</label>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+            <input id="check-hash-input" type="text" class="mono" placeholder="вставьте 64-символьный хэш-код" style="flex:1 1 320px;" />
+            <button id="btn-run-hash-check" class="primary sm" type="submit">Проверить</button>
           </div>
-          <details style="margin-top:8px;">
-            <summary class="muted" style="cursor:pointer;">Дополнительно: проверить за кого именно (по личному секретному коду)</summary>
+          <details style="margin-top:10px;">
+            <summary class="muted" style="cursor:pointer;">Проверить выбор по личному секретному коду</summary>
             <label for="check-secret-input">Личный секретный код (массив r_secret)</label>
             <input id="check-secret-input" type="text" class="mono" placeholder='["...", ...]' />
           </details>
@@ -53,104 +52,99 @@
     </section>
 
     <!-- VIEW 1: LOGIN / REGISTER -->
-    <section id="view-auth" class="card auth-card">
-      <div class="mode-switch">
+    <section id="view-auth" class="auth-sheet">
+      <div class="mode-switch" role="tablist">
         <button id="tab-login-mode" class="mode-btn active" type="button">Войти</button>
         <button id="tab-register-mode" class="mode-btn" type="button">Создать пользователя</button>
       </div>
 
-      <!-- Login form -->
       <form id="pane-login">
         <label for="login-username">Логин</label>
-        <input id="login-username" type="text" autocomplete="username" placeholder="например, kuznetsova" />
+        <input id="login-username" type="text" autocomplete="username" placeholder="kuznetsova" />
 
         <label for="login-password">Пароль</label>
-        <input id="login-password" type="password" autocomplete="current-password" placeholder="введите пароль" />
+        <input id="login-password" type="password" autocomplete="current-password" placeholder="пароль" />
 
         <div class="btn-row">
-          <button id="btn-voter-login" class="ok-btn" type="submit" style="width:100%;">Войти и проголосовать</button>
+          <button id="btn-voter-login" class="primary" type="submit" style="width:100%;">Войти и проголосовать</button>
         </div>
         <div id="login-error" class="error-text" role="alert"></div>
 
-        <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
-          <div class="muted">Быстрый вход (демо-пользователи):</div>
+        <div class="demo-strip">
+          <div class="muted">Быстрый вход:</div>
           <div id="demo-voter-chips" class="chips"></div>
         </div>
       </form>
 
-      <!-- Register form -->
       <form id="pane-register" style="display:none;">
-        <label for="reg-username">Придумайте логин</label>
-        <input id="reg-username" type="text" autocomplete="username" placeholder="например, kirill" />
+        <label for="reg-username">Логин</label>
+        <input id="reg-username" type="text" autocomplete="username" placeholder="kirill" />
 
         <label for="reg-fullname">ФИО</label>
-        <input id="reg-fullname" type="text" autocomplete="name" placeholder="например, Соколов Кирилл" />
+        <input id="reg-fullname" type="text" autocomplete="name" placeholder="Соколов Кирилл" />
 
-        <label for="reg-password">Придумайте пароль</label>
-        <input id="reg-password" type="password" autocomplete="new-password" placeholder="например, 1234" />
+        <label for="reg-password">Пароль</label>
+        <input id="reg-password" type="password" autocomplete="new-password" placeholder="придумайте пароль" />
 
         <div class="btn-row">
-          <button id="btn-voter-register" class="ok-btn" type="submit" style="width:100%;">Создать пользователя и войти</button>
+          <button id="btn-voter-register" class="primary" type="submit" style="width:100%;">Создать пользователя и войти</button>
         </div>
         <div id="register-error" class="error-text" role="alert"></div>
       </form>
     </section>
 
     <!-- VIEW 2: VOTER BALLOT -->
-    <section id="view-vote" class="card" style="display:none;">
-      <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; align-items:center;">
-        <h2 style="margin:0;">Бюллетень для голосования</h2>
+    <section id="view-vote" class="ballot-sheet" style="display:none;">
+      <div class="ballot-header">
+        <h2 style="margin:0;">Избирательный бюллетень</h2>
         <span id="voter-greeting" class="muted"></span>
       </div>
 
       <div id="vote-form-area">
-        <p class="muted" style="margin-top:6px;">
-          Выберите кандидата. Ваш выбор шифруется прямо в браузере, а в общую урну попадает только его криптографический хэш.
-        </p>
         <div id="candidate-list" class="candidate-list"></div>
         <div class="btn-row">
-          <button id="btn-cast-vote" class="ok-btn">Проголосовать</button>
-          <button id="btn-benaloh-check" class="secondary sm">Проверить шифрование (Benaloh)</button>
+          <button id="btn-cast-vote" class="primary" type="button">Проголосовать</button>
+          <button id="btn-benaloh-check" class="secondary sm" type="button">Проверить шифрование (Benaloh)</button>
         </div>
-        <div id="benaloh-msg" class="callout" style="display:none;"></div>
-        <div id="vote-error" class="error-text"></div>
+        <div id="benaloh-msg" class="notice" style="display:none;"></div>
+        <div id="vote-error" class="error-text" role="alert"></div>
       </div>
 
       <div id="already-voted-area" style="display:none;">
         <div class="receipt-box">
-          <h3 style="margin-top:0; color:#86efac;">Ваш голос учтён в общей урне!</h3>
+          <h3 style="margin-top:0;">Голос принят в общую урну</h3>
           <div id="receipt-details" style="display:none;">
-            <label>Ваш проверочный хэш-код (можно проверять с любого устройства, кандидата он не раскрывает):</label>
+            <label for="my-ballot-hash">Ваш проверочный хэш-код (кандидата не раскрывает)</label>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <input id="my-ballot-hash" type="text" class="mono" readonly style="flex:1 1 320px;" />
-              <button id="btn-copy-hash" class="secondary sm">Скопировать</button>
-              <button id="btn-check-my-hash" class="sm">Проверить в урне</button>
+              <button id="btn-copy-hash" class="secondary sm" type="button">Скопировать</button>
+              <button id="btn-check-my-hash" class="secondary sm" type="button">Проверить в урне</button>
             </div>
-            <details style="margin-top:10px;">
-              <summary class="muted" style="cursor:pointer;">Показать личный секретный код (для проверки конкретного кандидата с другого устройства)</summary>
-              <label for="my-ballot-secret">Ваш личный секретный код</label>
+            <details style="margin-top:12px;">
+              <summary class="muted" style="cursor:pointer;">Личный секретный код (для проверки выбора с другого устройства)</summary>
+              <label for="my-ballot-secret">Массив r_secret</label>
               <textarea id="my-ballot-secret" class="mono" rows="2" readonly></textarea>
             </details>
           </div>
           <p id="already-voted-no-receipt" class="muted" style="margin:6px 0 0; display:none;">
-            Вы уже голосовали с этого аккаунта. Повторное голосование заблокировано, а в базе ЛК нет привязки к вашему хэшу для сохранения тайны выбора.
+            Вы уже проголосовали с этого аккаунта. В базе ЛК нет привязки к вашему хэшу для сохранения тайны выбора.
           </p>
         </div>
       </div>
     </section>
 
     <!-- VIEW 3: ADMIN LOGIN -->
-    <section id="view-admin-login" class="card auth-card" style="display:none;">
+    <section id="view-admin-login" class="auth-sheet" style="display:none;">
       <form id="form-admin-login">
         <h2>Вход в режим администратора</h2>
-        <p class="muted">Демо-доступ: логин <code>admin</code>, пароль <code>admin</code>.</p>
+        <p class="muted">Демо-доступ: <code>admin</code> / <code>admin</code></p>
         <label for="admin-login">Логин</label>
         <input id="admin-login" type="text" autocomplete="username" value="admin" />
         <label for="admin-password">Пароль</label>
         <input id="admin-password" type="password" autocomplete="current-password" value="admin" />
         <div class="btn-row">
-          <button id="btn-admin-login" class="ok-btn" type="submit">Войти в админку</button>
-          <button id="btn-admin-cancel" class="secondary" type="button">Назад к входу</button>
+          <button id="btn-admin-login" class="primary" type="submit">Войти в админку</button>
+          <button id="btn-admin-cancel" class="secondary" type="button">Назад</button>
         </div>
         <div id="admin-error" class="error-text" role="alert"></div>
       </form>
@@ -158,26 +152,24 @@
 
     <!-- VIEW 4: ADMIN PANEL -->
     <section id="view-admin-panel" style="display:none;">
-      <div class="card">
-        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; align-items:center;">
+      <div class="admin-section">
+        <div class="admin-toolbar">
           <div>
-            <h2 style="margin-bottom:4px;">Панель администратора: вклад каждого хэша в общую урну</h2>
-            <p class="muted" style="margin:0;">
-              Видно каждый принятый хэш и как именно он изменил общий хэш выборов. Выбор избирателя зашифрован.
-            </p>
+            <h2>Журнал хэшей и управление урной</h2>
+            <p class="muted" style="margin:0;">Каждый хэш меняет общий корень выборов. Выбор избирателя зашифрован.</p>
           </div>
           <div class="btn-row" style="margin:0;">
-            <button id="btn-admin-tally" class="ok-btn sm" type="button">Подвести итоги</button>
+            <button id="btn-admin-tally" class="primary sm" type="button">Подвести итоги</button>
             <button id="btn-admin-audit" class="secondary sm" type="button">Проверить всю урну</button>
             <button id="btn-admin-reset" class="warn-btn sm" type="button">Заполнить демо</button>
             <button id="btn-admin-wipe" class="danger-btn sm" type="button">Удалить всю БД до нуля</button>
           </div>
         </div>
         <div id="admin-audit-box"></div>
-        <div id="admin-tally-box" style="margin-top:12px;"></div>
+        <div id="admin-tally-box" style="margin-top:14px;"></div>
       </div>
 
-      <div class="card">
+      <div class="admin-section">
         <h3>Хэши в урне и их влияние на общий хэш выборов</h3>
         <div class="table-wrap">
           <table>
@@ -186,8 +178,8 @@
                 <th>#</th>
                 <th>Хэш-код бюллетеня</th>
                 <th>Общий хэш ДО → ПОСЛЕ</th>
-                <th>Выбор</th>
-                <th>Проверка</th>
+                <th>Тайна выбора</th>
+                <th>Действие</th>
               </tr>
             </thead>
             <tbody id="admin-hashes-body"></tbody>
@@ -195,8 +187,8 @@
         </div>
       </div>
 
-      <div class="card">
-        <h3>Пользователи системы (контур авторизации, без привязки к хэшу)</h3>
+      <div class="admin-section">
+        <h3>Пользователи системы (без привязки к хэшу бюллетеня)</h3>
         <div class="table-wrap">
           <table>
             <thead>

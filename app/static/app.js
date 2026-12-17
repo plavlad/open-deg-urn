@@ -103,10 +103,10 @@ function renderAll() {
   $("election-title").textContent = el.title;
   const badge = $("status-badge");
   if (el.status === "OPEN") {
-    badge.className = "badge ok";
+    badge.className = "status-tag ok";
     badge.textContent = "Голосование открыто";
   } else {
-    badge.className = "badge info";
+    badge.className = "status-tag info";
     badge.textContent = "Итоги подведены";
   }
 
@@ -173,10 +173,10 @@ function renderVoteScreen() {
       .map(
         (c) => `
       <label class="candidate-option">
-        <input type="radio" name="candidate" value="${c.id}" ${c.id === 0 ? "checked" : ""} style="width:auto;margin-top:4px;" />
+        <input type="radio" name="candidate" value="${c.id}" ${c.id === 0 ? "checked" : ""} />
         <div>
-          <div style="font-weight:600;">${escapeHtml(c.name)}</div>
-          <div class="muted" style="font-size:0.82rem;">${escapeHtml(c.party)} — ${escapeHtml(c.program)}</div>
+          <div class="candidate-name">${escapeHtml(c.name)}</div>
+          <div class="candidate-meta">${escapeHtml(c.party)} — ${escapeHtml(c.program)}</div>
         </div>
       </label>`
       )
@@ -335,7 +335,7 @@ async function handleVerifyHash() {
   const secretRaw = $("check-secret-input").value.trim();
   const out = $("hash-check-result");
   if (!hash) {
-    out.innerHTML = `<div class="check-item fail">Введите хэш-код бюллетеня.</div>`;
+    out.innerHTML = `<div class="notice fail">Введите хэш-код бюллетеня.</div>`;
     return;
   }
   try {
@@ -361,25 +361,25 @@ async function handleVerifyHash() {
         const rArr = JSON.parse(secretRaw);
         const idx = window.DegCrypto.verifyBallotWithRandomness(data.ballot, state.election.election_pk_hex, rArr);
         if (idx !== null) {
-          choiceHtml = `<div style="margin-top:4px; color:#86efac;">По личному секретному коду подтверждён выбор: <strong>${escapeHtml(state.election.candidates[idx].name)}</strong>.</div>`;
+          choiceHtml = `<div style="margin-top:6px; color:var(--ok); font-weight:600;">По личному секретному коду подтверждён выбор: ${escapeHtml(state.election.candidates[idx].name)}.</div>`;
         } else {
-          choiceHtml = `<div style="margin-top:4px; color:#fca5a5;">Личный секретный код не подходит к этому хэшу.</div>`;
+          choiceHtml = `<div style="margin-top:6px; color:var(--err); font-weight:600;">Личный секретный код не подходит к этому хэшу.</div>`;
         }
       } catch {
-        choiceHtml = `<div style="margin-top:4px; color:#fca5a5;">Некорректный формат секретного кода.</div>`;
+        choiceHtml = `<div style="margin-top:6px; color:var(--err); font-weight:600;">Некорректный формат секретного кода.</div>`;
       }
     }
 
     const ok = merkleOk && zkpRes.ok;
     out.innerHTML = `
-      <div class="check-item ${ok ? "ok" : "fail"}">
-        <strong>${ok ? "✓ Бюллетень найден в общей урне и вошёл в общий хэш выборов" : "✗ Нарушена проверка бюллетеня"}</strong>
-        <div class="muted">Позиция #${data.position + 1} из ${data.total} · ZKP: ${zkpRes.ok ? "OK" : escapeHtml(zkpRes.reason)}</div>
+      <div class="notice ${ok ? "ok" : "fail"}">
+        <strong>${ok ? "Бюллетень найден в общей урне и вошёл в общий хэш выборов" : "Нарушена проверка бюллетеня"}</strong>
+        <div class="muted tnum" style="margin-top:4px;">Позиция ${data.position + 1} из ${data.total}, ZKP: ${zkpRes.ok ? "OK" : escapeHtml(zkpRes.reason)}</div>
         ${choiceHtml}
       </div>
     `;
   } catch (err) {
-    out.innerHTML = `<div class="check-item fail"><strong>✗ Не найдено в урне:</strong> ${escapeHtml(err.message)}</div>`;
+    out.innerHTML = `<div class="notice fail"><strong>Не найдено в урне:</strong> ${escapeHtml(err.message)}</div>`;
   }
 }
 
@@ -410,24 +410,24 @@ function renderAdminPanel(data) {
         const av = item.avalanche_simulation;
         return `
         <tr>
-          <td class="mono">#${item.seq_index + 1}<br/><span class="muted">${escapeHtml(item.created_at.slice(11, 19))}</span></td>
+          <td class="mono tnum">#${item.seq_index + 1}<br/><span class="muted">${escapeHtml(item.created_at.slice(11, 19))}</span></td>
           <td class="mono">
             ${escapeHtml(item.ballot_hash)}
-            <div style="margin-top:4px;">
-              <span class="badge ${item.zkp_valid ? "ok" : "err"}">${item.zkp_valid ? "ZKP: OK" : "ZKP: ОШИБКА"}</span>
+            <div style="margin-top:6px;">
+              <span class="status-tag ${item.zkp_valid ? "ok" : "err"}">${item.zkp_valid ? "ZKP: OK" : "ZKP: Ошибка"}</span>
             </div>
             <div id="av-${item.seq_index}" class="avalanche-box" style="display:none;">
               <strong>При изменении 1 бита этого хэша:</strong><br/>
-              Честный общий хэш: <span style="color:#86efac;">${shortHex(av.actual_current_root, 12, 10)}</span><br/>
-              Сломанный общий хэш: <span style="color:#fca5a5;">${shortHex(av.forged_current_root, 12, 10)}</span>
+              Честный общий хэш: <span style="color:var(--ok);">${shortHex(av.actual_current_root, 12, 10)}</span><br/>
+              Сломанный общий хэш: <span style="color:var(--err);">${shortHex(av.forged_current_root, 12, 10)}</span>
             </div>
           </td>
           <td class="mono">
             <span class="muted">До:</span> ${shortHex(m.root_before, 10, 8)}<br/>
-            <span style="color:#86efac;">После: ${shortHex(m.root_after, 10, 8)}</span>
+            <span style="color:var(--ok); font-weight:600;">После: ${shortHex(m.root_after, 10, 8)}</span>
           </td>
           <td><span class="muted">Зашифрован<br/>(тайна выбора)</span></td>
-          <td><button class="warn-btn sm btn-av" data-seq="${item.seq_index}">Тест подмены</button></td>
+          <td><button class="warn-btn sm btn-av" type="button" data-seq="${item.seq_index}">Тест подмены</button></td>
         </tr>`;
       })
       .join("");
@@ -450,7 +450,7 @@ function renderAdminPanel(data) {
       <tr>
         <td class="mono">${escapeHtml(v.login)}</td>
         <td>${escapeHtml(v.full_name)}</td>
-        <td>${v.has_voted ? `<span class="badge ok">Проголосовал ✓</span>` : `<span class="badge warn">Не голосовал</span>`}</td>
+        <td>${v.has_voted ? `<span class="status-tag ok">Проголосовал</span>` : `<span class="status-tag warn">Не голосовал</span>`}</td>
         <td class="muted">${escapeHtml(v.voted_at || "—")}</td>
       </tr>`
       )
@@ -583,9 +583,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("btn-admin-audit").onclick = async () => {
     const report = await window.DegCrypto.verifyFullLedgerClient(state.ledger, null);
     $("admin-audit-box").innerHTML = `
-      <div class="check-item ${report.valid ? "ok" : "fail"}">
-        <strong>${report.valid ? "✓ Вся урна проверена: подмен не обнаружено" : "✗ Обнаружены нарушения!"}</strong>
-        <div class="muted">${report.checks.map((c) => `${c.ok ? "✓" : "✗"} ${escapeHtml(c.name)}`).join(" · ")}</div>
+      <div class="notice ${report.valid ? "ok" : "fail"}">
+        <strong>${report.valid ? "Вся урна проверена: подмен не обнаружено" : "Обнаружены нарушения целостности"}</strong>
+        <ul style="margin:6px 0 0; padding-left:18px;">
+          ${report.checks.map((c) => `<li>${c.ok ? "OK" : "Ошибка"}: ${escapeHtml(c.name)}</li>`).join("")}
+        </ul>
       </div>
     `;
   };
@@ -610,7 +612,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       state.adminToken = res.token;
       sessionStorage.setItem(ADMIN_TOKEN_KEY, res.token);
       saveVoterSession(null);
-      $("admin-audit-box").innerHTML = `<div class="check-item ok"><strong>✓ ${escapeHtml(res.message)}</strong></div>`;
+      $("admin-audit-box").innerHTML = `<div class="notice ok"><strong>${escapeHtml(res.message)}</strong></div>`;
       await refreshAll();
     } catch (err) {
       alert(err.message);
