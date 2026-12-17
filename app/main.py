@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -17,11 +17,13 @@ from .service import (
     cast_ballot,
     close_and_tally,
     ensure_demo_election,
+    get_admin_hash_impacts,
     get_consistency_proof_between,
     get_contour_separation_view,
     get_public_ledger,
     get_public_params,
     list_demo_voters,
+    login_admin,
     lookup_ballot_proof,
     register_voter,
     reset_demo_election,
@@ -29,6 +31,7 @@ from .service import (
     simulate_split_view,
     simulate_tamper,
     issue_blind_token,
+    verify_admin_token,
 )
 from .verifier import verify_full_ledger
 
@@ -65,6 +68,11 @@ class TamperReq(BaseModel):
 class VerifyLedgerReq(BaseModel):
     ledger: dict[str, Any] | None = None
     pinned_snapshot: dict[str, Any] | None = None
+
+
+class AdminLoginReq(BaseModel):
+    login: str
+    password: str
 
 
 def create_app(db_path: Path | None = None, rsa_bits: int = 2048) -> FastAPI:
@@ -198,6 +206,23 @@ def create_app(db_path: Path | None = None, rsa_bits: int = 2048) -> FastAPI:
     def api_demo_reset():
         reset_demo_election(target_db, DEFAULT_ELECTION_ID, rsa_bits=application.state.rsa_bits)
         return {"reset": True, "message": "Демо-стенд полностью пересоздан с новыми криптоключами"}
+
+    # --- Admin Mode (Demo auth admin/admin + per-hash impact tracing) ---
+    @application.post("/api/admin/login")
+    def api_admin_login(req: AdminLoginReq):
+        try:
+            return login_admin(target_db, DEFAULT_ELECTION_ID, req.login, req.password)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    @application.get("/api/admin/hash-impacts")
+    def api_admin_hash_impacts(x_admin_token: str | None = Header(default=None, alias="X-Admin-Token")):
+        if not verify_admin_token(target_db, DEFAULT_ELECTION_ID, x_admin_token):
+            raise HTTPException(status_code=401, detail="Требуется авторизация в режиме администратора")
+        try:
+            return get_admin_hash_impacts(target_db, DEFAULT_ELECTION_ID)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     application.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     return application

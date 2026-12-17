@@ -134,3 +134,45 @@ def test_full_e2e_voting_audit_and_tamper_detection(tmp_path: Path):
         sv = client.post("/api/demo/split-view").json()
         assert sv["both_signatures_valid"] is True
         assert sv["view_a"]["merkle_root"] != sv["view_b"]["merkle_root"]
+
+
+def test_admin_mode_auth_and_per_hash_impact_tracing(tmp_path: Path):
+    with _make_client(tmp_path) as client:
+        # Unauthorized requests are rejected
+        assert client.get("/api/admin/hash-impacts").status_code == 401
+        assert client.post("/api/admin/login", json={"login": "admin", "password": "wrong"}).status_code == 403
+
+        # Login with demo admin/admin
+        login_res = client.post("/api/admin/login", json={"login": "admin", "password": "admin"})
+        assert login_res.status_code == 200
+        token = login_res.json()["token"]
+        assert token
+
+        impacts_res = client.get("/api/admin/hash-impacts", headers={"X-Admin-Token": token})
+        assert impacts_res.status_code == 200
+        data = impacts_res.json()
+
+        impacts = data["hash_impacts"]
+        assert len(impacts) == 3
+        for idx, item in enumerate(impacts):
+            assert item["zkp_valid"] is True
+            assert item["merkle_impact"]["count_before"] == idx
+            assert item["merkle_impact"]["count_after"] == idx + 1
+            assert item["merkle_impact"]["root_before"] != item["merkle_impact"]["root_after"]
+            assert item["merkle_impact"]["snapshot"]["matches_step_root"] is True
+            assert item["avalanche_simulation"]["root_changed"] is True
+            if idx > 0:
+                # Chaining: root_before[idx] == root_after[idx-1]
+                assert item["merkle_impact"]["root_before"] == impacts[idx - 1]["merkle_impact"]["root_after"]
+                # Chaining homomorphic sums across steps
+                for j in range(len(item["homomorphic_impact"])):
+                    assert (
+                        item["homomorphic_impact"][j]["a_sum_before"]
+                        == impacts[idx - 1]["homomorphic_impact"][j]["a_sum_after"]
+                    )
+                    assert (
+                        item["homomorphic_impact"][j]["b_sum_before"]
+                        == impacts[idx - 1]["homomorphic_impact"][j]["b_sum_after"]
+                    )
+        # Final root matches summary
+        assert impacts[-1]["merkle_impact"]["root_after"] == data["summary"]["current_merkle_root"]

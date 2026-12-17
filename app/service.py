@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -13,6 +15,7 @@ from .crypto.elgamal import create_encrypted_ballot, verify_ballot_zkp
 from .crypto.merkle import (
     compute_root,
     consistency_proof,
+    hash_leaf,
     inclusion_proof,
 )
 from .crypto.secp256k1 import (
@@ -980,3 +983,186 @@ def restore_tamper_backup(db_path: Path, election_id: str) -> dict[str, Any]:
             )
         conn.execute("DELETE FROM tamper_backups WHERE election_id = ?", (election_id,))
     return {"restored": True, "message": "Целостное состояние урны восстановлено"}
+
+
+# ---------------------------------------------------------------------------
+# Admin Mode (Demo login admin/admin + per-hash impact tracing)
+# ---------------------------------------------------------------------------
+
+def _admin_credentials() -> tuple[str, str]:
+    return (
+        os.environ.get("ADMIN_LOGIN", "admin"),
+        os.environ.get("ADMIN_PASSWORD", "admin"),
+    )
+
+
+def _derive_admin_token(db_path: Path, election_id: str) -> str:
+    with get_conn(db_path) as conn:
+        row = conn.execute(
+            "SELECT urn_sign_sk_hex FROM elections WHERE id = ?", (election_id,)
+        ).fetchone()
+        secret = row["urn_sign_sk_hex"] if row else "deg-demo-admin-secret"
+    return hmac.new(secret.encode("utf-8"), b"DEG-DEMO-ADMIN-SESSION-v1", hashlib.sha256).hexdigest()
+
+
+def login_admin(db_path: Path, election_id: str, login: str, password: str) -> dict[str, Any]:
+    """Authenticate demo administrator (default: admin / admin)."""
+    expected_login, expected_password = _admin_credentials()
+    if login.strip() != expected_login or password != expected_password:
+        raise PermissionError("Неверный логин или пароль администратора (для демо: admin / admin)")
+    return {
+        "authenticated": True,
+        "login": expected_login,
+        "role": "Администратор криптографического мониторинга",
+        "token": _derive_admin_token(db_path, election_id),
+    }
+
+
+def verify_admin_token(db_path: Path, election_id: str, token: str | None) -> bool:
+    """Validate X-Admin-Token header using constant-time HMAC comparison."""
+    if not token:
+        return False
+    expected = _derive_admin_token(db_path, election_id)
+    return hmac.compare_digest(token.strip(), expected)
+
+
+def get_admin_hash_impacts(db_path: Path, election_id: str = DEFAULT_ELECTION_ID) -> dict[str, Any]:
+    """
+    Build a chronological trace for every ballot hash in the urn, showing:
+      - How each hash altered the Merkle Root (before -> after, leaf hash, inclusion path, snapshot)
+      - How each encrypted ballot shifted the homomorphic aggregate sums (A_sum, B_sum) per candidate slot
+      - Avalanche effect if 1 bit of this hash were altered
+      - Zero disclosure of voter identity or candidate choice
+    """
+    with get_conn(db_path) as conn:
+        election = conn.execute("SELECT * FROM elections WHERE id = ?", (election_id,)).fetchone()
+        if election is None:
+            raise KeyError("Выборы не найдены")
+        candidates = json.loads(election["candidates_json"])
+        m_count = len(candidates)
+
+        ballot_rows = conn.execute(
+            "SELECT seq_index, ballot_hash, ballot_json, created_at FROM ballots WHERE election_id = ? ORDER BY seq_index ASC",
+            (election_id,),
+        ).fetchall()
+        snapshot_rows = conn.execute(
+            "SELECT id, ballot_count, merkle_root, snapshot_hash, signature_json, created_at FROM snapshots WHERE election_id = ? ORDER BY id ASC",
+            (election_id,),
+        ).fetchall()
+        voters_total = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM voters WHERE election_id = ?", (election_id,)
+        ).fetchone()["cnt"]
+        voters_voted = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM voters WHERE election_id = ? AND has_voted = 1", (election_id,)
+        ).fetchone()["cnt"]
+        spent_tokens = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM spent_tokens WHERE election_id = ?", (election_id,)
+        ).fetchone()["cnt"]
+
+    snap_by_count = {int(s["ballot_count"]): dict(s) for s in snapshot_rows}
+    leaves = [bytes.fromhex(r["ballot_hash"]) for r in ballot_rows]
+    current_full_root = compute_root(leaves).hex()
+
+    a_running = [INF for _ in range(m_count)]
+    b_running = [INF for _ in range(m_count)]
+    impacts: list[dict[str, Any]] = []
+
+    for pos, row in enumerate(ballot_rows):
+        b_hash = row["ballot_hash"]
+        b_obj = json.loads(row["ballot_json"])
+        ok_zkp, zkp_reason = verify_ballot_zkp(
+            b_obj, election_id, election["election_pk_hex"], m_count
+        )
+
+        root_before = compute_root(leaves[:pos]).hex()
+        root_after = compute_root(leaves[: pos + 1]).hex()
+        leaf_hash_hex = hash_leaf(leaves[pos]).hex()
+        inc_path = inclusion_proof(leaves, pos)
+
+        # Simulate 1-bit flip in this ballot hash to demonstrate avalanche effect on Merkle Root
+        forged_leaves = list(leaves)
+        first_byte_flipped = bytes([forged_leaves[pos][0] ^ 0x01]) + forged_leaves[pos][1:]
+        forged_leaves[pos] = first_byte_flipped
+        forged_leaf_hash = hash_leaf(first_byte_flipped).hex()
+        forged_full_root = compute_root(forged_leaves).hex()
+
+        slot_deltas = []
+        for j, slot in enumerate(b_obj["slots"]):
+            a_pt = Point.from_hex(slot["A"])
+            b_pt = Point.from_hex(slot["B"])
+            a_before_hex = a_running[j].to_hex()
+            b_before_hex = b_running[j].to_hex()
+            a_running[j] = point_add(a_running[j], a_pt)
+            b_running[j] = point_add(b_running[j], b_pt)
+            slot_deltas.append(
+                {
+                    "candidate_index": j,
+                    "candidate_name": candidates[j]["name"],
+                    "ballot_A": slot["A"],
+                    "ballot_B": slot["B"],
+                    "a_sum_before": a_before_hex,
+                    "a_sum_after": a_running[j].to_hex(),
+                    "b_sum_before": b_before_hex,
+                    "b_sum_after": b_running[j].to_hex(),
+                }
+            )
+
+        snap = snap_by_count.get(pos + 1)
+        snap_info = None
+        if snap is not None:
+            sig_obj = json.loads(snap["signature_json"])
+            snap_info = {
+                "snapshot_id": snap["id"],
+                "snapshot_hash": snap["snapshot_hash"],
+                "snapshot_merkle_root": snap["merkle_root"],
+                "matches_step_root": snap["merkle_root"] == root_after,
+                "signature_s": sig_obj["s"],
+            }
+
+        impacts.append(
+            {
+                "position": pos,
+                "seq_index": row["seq_index"],
+                "ballot_hash": b_hash,
+                "leaf_hash": leaf_hash_hex,
+                "created_at": row["created_at"],
+                "zkp_valid": ok_zkp,
+                "zkp_detail": zkp_reason,
+                "merkle_impact": {
+                    "count_before": pos,
+                    "count_after": pos + 1,
+                    "root_before": root_before,
+                    "root_after": root_after,
+                    "inclusion_path_to_current_root": inc_path,
+                    "snapshot": snap_info,
+                },
+                "homomorphic_impact": slot_deltas,
+                "avalanche_simulation": {
+                    "flipped_ballot_hash": first_byte_flipped.hex(),
+                    "forged_leaf_hash": forged_leaf_hash,
+                    "actual_current_root": current_full_root,
+                    "forged_current_root": forged_full_root,
+                    "root_changed": current_full_root != forged_full_root,
+                },
+                "privacy_guarantee": {
+                    "voter_identity": "СКРЫТО (слепая подпись RSA)",
+                    "selected_candidate": "ЗАШИФРОВАНО (Exponential ElGamal + ZKP)",
+                },
+            }
+        )
+
+    return {
+        "election_id": election_id,
+        "status": election["status"],
+        "summary": {
+            "voters_total": voters_total,
+            "voters_voted_in_lk": voters_voted,
+            "spent_anonymous_tokens": spent_tokens,
+            "ballots_in_urn": len(ballot_rows),
+            "current_merkle_root": current_full_root,
+            "final_a_sums": [p.to_hex() for p in a_running],
+            "final_b_sums": [p.to_hex() for p in b_running],
+        },
+        "candidates": candidates,
+        "hash_impacts": impacts,
+    }

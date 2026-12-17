@@ -1,6 +1,7 @@
 // Frontend controller for Open DEG Urn monitoring & verification.
 
 const OBSERVER_STORAGE_KEY = "deg_urn_pinned_observer_snapshot_v1";
+const ADMIN_TOKEN_KEY = "deg_urn_admin_session_token_v1";
 
 const state = {
   election: null,
@@ -8,6 +9,7 @@ const state = {
   voters: [],
   selectedSeq: null,
   lastBallotHash: "",
+  adminToken: sessionStorage.getItem(ADMIN_TOKEN_KEY) || "",
 };
 
 const $ = (id) => document.getElementById(id);
@@ -83,6 +85,11 @@ async function refreshAll() {
   renderVotersAndCandidates();
   renderOpenBank(contours);
   renderTallyTab();
+  if (state.adminToken) {
+    await loadAdminDashboard();
+  } else {
+    renderAdminAuthState();
+  }
 }
 
 function renderHeaderAndKpis() {
@@ -648,6 +655,152 @@ function switchTab(tabName) {
   });
 }
 
+function renderAdminAuthState() {
+  const loggedIn = Boolean(state.adminToken);
+  $("admin-login-card").style.display = loggedIn ? "none" : "block";
+  $("admin-dashboard").style.display = loggedIn ? "block" : "none";
+}
+
+async function loadAdminDashboard() {
+  renderAdminAuthState();
+  if (!state.adminToken) return;
+  try {
+    const data = await apiJson("/api/admin/hash-impacts", {
+      headers: { "X-Admin-Token": state.adminToken },
+    });
+    renderAdminDashboard(data);
+  } catch (err) {
+    // Token invalid (e.g. after demo reset)
+    state.adminToken = "";
+    sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+    renderAdminAuthState();
+  }
+}
+
+function renderAdminDashboard(data) {
+  const s = data.summary;
+  $("admin-summary-strip").innerHTML = `
+    <div class="kpi-card">
+      <div class="kpi-label">ЛК → Анонимные токены</div>
+      <div class="kpi-value">${s.voters_voted_in_lk} / ${s.spent_anonymous_tokens}</div>
+      <div class="kpi-sub">Всего избирателей в БД: ${s.voters_total}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Записей в урне</div>
+      <div class="kpi-value">${s.ballots_in_urn}</div>
+      <div class="kpi-sub">Статус: ${escapeHtml(data.status)}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Итоговый Merkle Root</div>
+      <div class="kpi-value mono" style="font-size:0.86rem;">${shortHex(s.current_merkle_root, 12, 10)}</div>
+      <div class="kpi-sub">Сформирован всеми ${s.ballots_in_urn} хэшами</div>
+    </div>
+  `;
+
+  const list = $("admin-impacts-list");
+  if (!data.hash_impacts.length) {
+    list.innerHTML = `<div class="card"><div class="muted">Урна пуста — ни один хэш ещё не повлиял на состояние дерева и суммы.</div></div>`;
+    return;
+  }
+
+  list.innerHTML = data.hash_impacts
+    .map((item) => {
+      const m = item.merkle_impact;
+      const av = item.avalanche_simulation;
+      const snap = m.snapshot;
+      const snapText = snap
+        ? `Снимок #${snap.snapshot_id} · ${snap.matches_step_root ? "подпись и корень совпадают" : "РАСХОЖДЕНИЕ корня со снимком!"}`
+        : "Снимок для этого шага отсутствует (возможно, была подмена или удаление)";
+
+      const slotRows = item.homomorphic_impact
+        .map(
+          (sl) => `
+        <tr>
+          <td><strong>${escapeHtml(sl.candidate_name)}</strong></td>
+          <td class="mono">A=${shortHex(sl.ballot_A, 8, 6)}<br/>B=${shortHex(sl.ballot_B, 8, 6)}</td>
+          <td class="mono">A<sub>sum</sub>: ${shortHex(sl.a_sum_before, 8, 6)}<br/>B<sub>sum</sub>: ${shortHex(sl.b_sum_before, 8, 6)}</td>
+          <td class="mono" style="color:#86efac;">A<sub>sum</sub>: ${shortHex(sl.a_sum_after, 8, 6)}<br/>B<sub>sum</sub>: ${shortHex(sl.b_sum_after, 8, 6)}</td>
+        </tr>`
+        )
+        .join("");
+
+      const pathBadges = m.inclusion_path_to_current_root.length
+        ? m.inclusion_path_to_current_root.map((h) => `<span class="badge info mono">${shortHex(h, 8, 6)}</span>`).join(" ")
+        : `<span class="muted">единственный лист в дереве</span>`;
+
+      return `
+      <div class="impact-card">
+        <div class="impact-header">
+          <div>
+            <span class="badge info">Запись #${item.seq_index}</span>
+            <span class="badge ${item.zkp_valid ? "ok" : "err"}">${item.zkp_valid ? "ZKP: OK" : "ZKP: НАРУШЕНИЕ"}</span>
+            <span class="muted" style="margin-left:6px;">${escapeHtml(item.created_at)}</span>
+          </div>
+          <button class="warn-btn sm btn-avalanche" data-seq="${item.seq_index}">Смоделировать изменение 1 бита этого хэша</button>
+        </div>
+
+        <div class="transition-box">
+          <div class="muted">1. Хэш бюллетеня и лист дерева Меркла (тайна: ${escapeHtml(item.privacy_guarantee.selected_candidate)})</div>
+          <div class="mono" style="margin-top:4px; word-break:break-all;">
+            <strong>ballot_hash:</strong> ${escapeHtml(item.ballot_hash)}<br/>
+            <strong>leaf_hash (0x00 || ballot_hash):</strong> ${escapeHtml(item.leaf_hash)}
+          </div>
+        </div>
+
+        <div class="transition-box">
+          <div class="muted">2. Влияние на общий Merkle Root урны (шаг ${m.count_before} → ${m.count_after} · ${escapeHtml(snapText)})</div>
+          <div class="arrow-line mono">
+            <span>До: ${shortHex(m.root_before, 14, 10)}</span>
+            <span style="color:var(--accent); font-weight:700;">→</span>
+            <span style="color:#86efac;">После: ${shortHex(m.root_after, 14, 10)}</span>
+          </div>
+          <div style="margin-top:8px;">
+            <span class="muted">Соседние узлы в текущем дереве Меркла (путь до корня): </span>
+            <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;">${pathBadges}</div>
+          </div>
+        </div>
+
+        <div class="transition-box">
+          <div class="muted" style="margin-bottom:6px;">3. Алгебраическое влияние на общую гомоморфную сумму (без расшифровки голоса)</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Слот кандидата</th>
+                  <th>Вклад этого бюллетеня</th>
+                  <th>Общая сумма ДО</th>
+                  <th>Общая сумма ПОСЛЕ</th>
+                </tr>
+              </thead>
+              <tbody>${slotRows}</tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="avalanche-${item.seq_index}" class="avalanche-box">
+          <strong>Эффект лавины (при изменении всего 1 бита в записи #${item.seq_index}):</strong>
+          <div class="mono" style="margin-top:6px; word-break:break-all;">
+            Подменённый ballot_hash: ${escapeHtml(av.flipped_ballot_hash)}<br/>
+            Новый leaf_hash: ${escapeHtml(av.forged_leaf_hash)}<br/>
+            Честный Merkle Root: <span style="color:#86efac;">${escapeHtml(av.actual_current_root)}</span><br/>
+            Сломанный Merkle Root: <span style="color:#fca5a5;">${escapeHtml(av.forged_current_root)}</span>
+          </div>
+          <div class="muted" style="margin-top:6px;">
+            Вывод: изменение даже 1 бита одного голоса полностью перестраивает итоговый Merkle Root, делая невозможной незаметную правку урны.
+          </div>
+        </div>
+      </div>`;
+    })
+    .join("");
+
+  list.querySelectorAll(".btn-avalanche").forEach((btn) => {
+    btn.onclick = () => {
+      const box = $(`avalanche-${btn.dataset.seq}`);
+      box.classList.toggle("visible");
+    };
+  });
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.onclick = () => switchTab(btn.dataset.tab);
@@ -791,8 +944,35 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!confirm("Пересоздать демо-выборы с новыми криптоключами и сбросить локальный снимок наблюдателя?")) return;
     await apiJson("/api/demo/reset", { method: "POST" });
     localStorage.removeItem(OBSERVER_STORAGE_KEY);
+    sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+    state.adminToken = "";
     state.selectedSeq = null;
     await refreshAll();
+  };
+
+  $("btn-admin-login").onclick = async () => {
+    $("admin-login-error").textContent = "";
+    try {
+      const res = await apiJson("/api/admin/login", {
+        method: "POST",
+        body: JSON.stringify({
+          login: $("admin-login-input").value,
+          password: $("admin-password-input").value,
+        }),
+      });
+      state.adminToken = res.token;
+      sessionStorage.setItem(ADMIN_TOKEN_KEY, res.token);
+      await loadAdminDashboard();
+    } catch (err) {
+      $("admin-login-error").textContent = err.message;
+    }
+  };
+
+  $("btn-admin-refresh").onclick = loadAdminDashboard;
+  $("btn-admin-logout").onclick = () => {
+    state.adminToken = "";
+    sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+    renderAdminAuthState();
   };
 
   await refreshAll();

@@ -57,6 +57,7 @@
       <button class="tab-btn" data-tab="verify">3. Независимый проверяющий модуль</button>
       <button class="tab-btn" data-tab="tally">4. Пороговый подсчёт итогов</button>
       <button class="tab-btn" data-tab="attacks">5. Стенд атак и правовая защита</button>
+      <button class="tab-btn" data-tab="admin">6. Режим админа (Влияние хэшей)</button>
     </nav>
 
     <!-- TAB 1: VOTING -->
@@ -286,6 +287,49 @@
         <div id="attack-output" class="check-list">
           <div class="muted">Выберите сценарий выше для запуска демонстрации.</div>
         </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: ADMIN MODE -->
+    <section id="tab-admin" class="tab-panel">
+      <div id="admin-login-card" class="card" style="max-width:480px;">
+        <h2>Вход в режим администратора</h2>
+        <p class="muted">
+          Для демонстрации используйте базовый доступ: логин <code>admin</code>, пароль <code>admin</code>.
+        </p>
+        <label for="admin-login-input">Логин администратора</label>
+        <input id="admin-login-input" type="text" value="admin" />
+        <label for="admin-password-input">Пароль</label>
+        <input id="admin-password-input" type="password" value="admin" />
+        <div class="btn-row">
+          <button id="btn-admin-login" class="ok-btn">Войти в панель администратора</button>
+        </div>
+        <div id="admin-login-error" class="muted" style="color:#fca5a5; margin-top:8px;"></div>
+      </div>
+
+      <div id="admin-dashboard" style="display:none;">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; align-items:center;">
+            <div>
+              <h2 style="margin-bottom:2px;">Режим администратора: трассировка влияния каждого хэша</h2>
+              <p class="muted" style="margin:0;">
+                Для каждого бюллетеня видно, как именно его хэш сдвинул общий <strong>Merkle Root</strong> и гомоморфную сумму <strong>(A_sum, B_sum)</strong> — при полном сохранении тайны выбора.
+              </p>
+            </div>
+            <div class="btn-row" style="margin:0;">
+              <button id="btn-admin-refresh" class="secondary sm">Обновить трассировку</button>
+              <button id="btn-admin-logout" class="secondary sm">Выйти из админки</button>
+            </div>
+          </div>
+
+          <div class="callout" style="margin-top:12px;">
+            <strong>Граница секретности:</strong> даже в режиме администратора система <strong>не раскрывает</strong> ни ФИО проголосовавшего (разрыв через слепую подпись RSA), ни выбранного кандидата внутри шифротекста.
+          </div>
+
+          <div id="admin-summary-strip" class="kpi-grid" style="margin-top:12px; margin-bottom:0;"></div>
+        </div>
+
+        <div id="admin-impacts-list"></div>
       </div>
     </section>
   </div>
