@@ -176,7 +176,7 @@ function renderVoteScreen() {
         <input type="radio" name="candidate" value="${c.id}" ${c.id === 0 ? "checked" : ""} />
         <div>
           <div class="candidate-name">${escapeHtml(c.name)}</div>
-          <div class="candidate-meta">${escapeHtml(c.party)} — ${escapeHtml(c.program)}</div>
+          <div class="candidate-meta">${c.program ? `${escapeHtml(c.party)}, ${escapeHtml(c.program)}` : escapeHtml(c.party)}</div>
         </div>
       </label>`
       )
